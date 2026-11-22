@@ -1746,7 +1746,7 @@ async function viewSettings(){
     <li><b>Zaxira matn</b> — AlQuran.cloud.</li>
    </ul>
    <p class="muted">Maxfiylik: ilova hech qanday shaxsiy maʼlumot yigʻmaydi, hisob talab qilmaydi va reklama yoʻq. Yodlamalar, reja va sozlamalar faqat shu qurilmada saqlanadi. Allohim barcha manba egalarini mukofotlasin.</p>
-   <p><a href="https://quron-hifz-maxfiylik-va-yordam-a4bc43.artifactdeploy.com" target="_blank" rel="noopener" style="color:var(--gold2)">Maxfiylik siyosati va yordam →</a></p>
+   <p><a href="privacy.html" target="_blank" rel="noopener" style="color:var(--gold2)">Maxfiylik siyosati va yordam →</a></p>
   </div>`;
   const seg=(id,key,after)=>{$(id).onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;st[key]=b.dataset.v;save();$$(id+' button').forEach(x=>x.classList.toggle('on',x===b));after&&after()}};
   seg('#sTheme','theme',applyTheme);seg('#sMotion','motion',()=>Sky.restart());
