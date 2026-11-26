@@ -2903,12 +2903,28 @@ async function mpRenderPage(sec){
 /* scale each page so the longest line fills the page width */
 function mpFit(sec){
   const box=sec.querySelector('.mp-lines');if(!box)return;
-  box.style.setProperty('--mpfs','40px');
-  let max=0;box.querySelectorAll('.ml:not(.ml-head):not(.ml-basm)').forEach(r=>{let w=0;r.querySelectorAll('.qw').forEach(q=>w+=q.getBoundingClientRect().width);max=Math.max(max,w)});
   const W=box.clientWidth;if(!W)return;
   /* pages 1–2 (Fotiha, Baqara boshi) have short centred lines: use the normal page scale */
   if(+sec.dataset.page<=2){box.style.setProperty('--mpfs',Math.min(64,W/15.6)+'px');return}
-  if(max>0)box.style.setProperty('--mpfs',Math.min(64,40*W/max*0.985)+'px');
+  /* widest line in untransformed px (offsetWidth ignores page-turn transforms) */
+  const widest=()=>{let m=0;box.querySelectorAll('.ml:not(.ml-head):not(.ml-basm)').forEach(r=>{let w=0;r.querySelectorAll('.qw').forEach(q=>w+=q.offsetWidth);if(w>m)m=w});return m};
+  const cap=Math.min(64,W/14.5);           /* never larger than a normal mushaf line, even if measuring fails */
+  box.style.setProperty('--mpfs','40px');
+  let m=widest(),fs=m>0?Math.min(cap,40*W/m*0.985):Math.min(cap,W/17.5);
+  box.style.setProperty('--mpfs',fs+'px');
+  /* safety pass: shrink until every line fits */
+  for(let i=0;i<3;i++){m=widest();if(!m||m<=W*0.995)break;fs=fs*W/m*0.985;box.style.setProperty('--mpfs',fs+'px')}
+  /* glyph fonts can finish settling after first paint (Safari): measure again a little later */
+  if(!sec._fitLater){sec._fitLater=1;
+    const again=()=>mpFit(sec);
+    try{document.fonts&&document.fonts.ready.then(again)}catch(e){}
+    setTimeout(again,350);setTimeout(again,1500);setTimeout(again,4000);setTimeout(()=>{sec._fitLater=0},4100);
+    /* when real glyphs replace placeholders the words change size: refit only if lines no longer fill the width */
+    if(window.ResizeObserver){if(sec._wo)sec._wo.disconnect();
+      sec._wo=new ResizeObserver(()=>{clearTimeout(sec._woT);sec._woT=setTimeout(()=>{const w=box.clientWidth,m=widest();if(w&&m&&(m>w*0.997||m<w*0.95))mpFit(sec)},120)});
+      [...box.querySelectorAll('.ml:not(.ml-head):not(.ml-basm) .qw:first-child')].forEach(q=>sec._wo.observe(q))}
+    if(window.ResizeObserver&&!sec._ro){let lw=W;sec._ro=new ResizeObserver(()=>{const w=box.clientWidth;if(w&&Math.abs(w-lw)>1){lw=w;mpFit(sec)}});sec._ro.observe(box)}
+  }
 }
 addEventListener('resize',()=>{clearTimeout(mpFit.t);mpFit.t=setTimeout(()=>$$('.mpage').forEach(mpFit),200)});
 

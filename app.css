@@ -669,3 +669,10 @@ button.bm-i:hover{background:rgba(255,255,255,.08)}
 .mpage{overflow:hidden}
 .mp-banner{min-width:0;max-width:100%;overflow:hidden}
 .mp-banner .sb-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* mushaf surah banner: name and numbers stay centred inside the band at any page size */
+.mp-banner{display:flex;align-items:center;gap:.5em;box-sizing:border-box}
+.mp-banner .sb-name{flex:1;display:flex;align-items:center;justify-content:center;height:78%;line-height:1;padding:0 .6em;margin:0;font-size:1em;white-space:nowrap}
+.mp-banner .sb-side{flex:0 0 auto;display:flex;align-items:center;justify-content:center;height:78%;aspect-ratio:1.9/1;line-height:1;font-size:.8em;padding:0}
+.mpage .mp-banner{height:calc(var(--mpfs)*1.55);overflow:visible;padding:0 .4em}
+.mpage .mp-banner .sb-name{overflow:visible;text-overflow:clip;height:auto;line-height:1.5;padding:0 .8em;font-size:.9em}
+.mpage .mp-banner .sb-side{height:calc(var(--mpfs)*1.1);width:calc(var(--mpfs)*1.9);font-size:.75em}
