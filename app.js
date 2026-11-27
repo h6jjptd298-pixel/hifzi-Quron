@@ -1994,6 +1994,7 @@ function viewBook(id,page){
       <span class="bk-tools">
         ${b.kind!=='qcf'?`<button class="chip" id="bkFm" title="Matnni kichraytirish">A−</button><button class="chip" id="bkFp" title="Matnni kattalashtirish">A+</button>`:''}
         ${b.kind==='tr'?`<button class="chip ${S.books.ar?'on':''}" id="bkAr" title="Arabcha matnni koʻrsatish">Arabcha</button>`:''}
+        ${b.kind==='qcf'?`<button class="chip ${S.books.hide?'on':''}" id="bkHide" title="Soʻzlarni yashirish — yoddan oʻqib, qiroat bilan ochib borasiz"><svg class="chip-i"><use href="#ic-eye"/></svg>Yashirish</button>`:''}
         <button class="chip ${S.books.follow!==false?'on':''}" id="bkFollow" title="Tilovat keyingi sahifaga oʻtganda kitob ham varaqlansin">Qoriga ergashish</button>
         <button class="icon-btn" id="bkMark" title="Sahifaga xatchoʻp qoʻyish" aria-label="Sahifaga xatchoʻp qoʻyish"><svg><use href="#ic-bookmark"/></svg></button>
       </span>
@@ -2007,7 +2008,16 @@ function viewBook(id,page){
     </div>
     <div class="bk-marks" id="bkMarks"></div>
     <div class="bk-menu" id="bkMenu" hidden role="menu"></div>
+    ${b.kind==='qcf'?`<div class="bk-rec" id="bkRec" ${S.books.hide?'':'hidden'}>
+      <button class="br-mist" id="brMist" title="Xatolar roʻyxati">Xatolar <b id="brN">0</b></button>
+      <button class="br-b" id="brWord" title="Keyingi soʻzni ochish" aria-label="Keyingi soʻzni ochish">‹</button>
+      <button class="br-b" id="brAyah" title="Oyatni oxirigacha ochish" aria-label="Oyatni ochish">«</button>
+      <button class="br-b" id="brReset" title="Sahifani qaytadan yashirish" aria-label="Qaytadan yashirish">↺</button>
+      <span class="br-st" id="brSt"></span>
+      <button class="br-mic" id="brMic" aria-label="Qiroat bilan tekshirishni boshlash" title="Yoddan oʻqing — soʻzlar ochilib boradi, xatolar belgilanadi"><svg><use href="#ic-mic"/></svg></button>
+    </div>`:''}
   </div>`;
+  brStop(true);
   const step=d=>bkGo(BK.page+d*BK.n);
   /* in an Arabic book the next page is on the left */
   $('#bkNext').onclick=()=>step(rtl?1:-1);$('#bkPrev').onclick=()=>step(rtl?-1:1);
@@ -2016,6 +2026,7 @@ function viewBook(id,page){
   $('#bkJuz').onchange=e=>bkGo(JUZ_PAGE[+e.target.value-1]);
   $('#bkPage').onchange=e=>bkGo(+e.target.value||1);
   $('#bkSlide').oninput=e=>{$('#bkPage').value=e.target.value};$('#bkSlide').onchange=e=>bkGo(+e.target.value);
+  if($('#bkHide')){$('#bkHide').onclick=e=>brToggleHide(e.currentTarget);brWire()}
   $('#bkFollow').onclick=e=>{S.books.follow=S.books.follow===false;save();e.currentTarget.classList.toggle('on',S.books.follow)};
   const fs=d=>{S.books.fs=clamp((S.books.fs||0)+d,-4,10);save();$('#bkStage').style.setProperty('--bkfs',S.books.fs)};
   if($('#bkFm')){$('#bkFm').onclick=()=>fs(-1);$('#bkFp').onclick=()=>fs(1)}
@@ -2029,6 +2040,7 @@ function viewBook(id,page){
   stg.onclick=e=>{
     if(Date.now()-(LP.doneAt||0)<600)return;
     const q=e.target.closest('.qw,.bk-v,.bk-t');if(!q||!q.dataset.vk){bkMenuClose();return}
+    if(S.books.hide&&q.classList.contains('qw')&&!q.classList.contains('qe')&&$('#bkMenu').hidden){brPeek(q);return}
     const [s,a]=q.dataset.vk.split(':').map(Number);
     if((BK.pick||e.shiftKey)&&BK.sel&&BK.sel.s===s){const f=Math.min(BK.sel.from,a),t=Math.max(BK.sel.to,a);BK.sel={s,from:f,to:t};BK.pick=false;bkSelPaint();bkMiniOpen();return}
     if(!$('#bkMenu').hidden){bkMenuClose();return}
@@ -2048,6 +2060,144 @@ function viewBook(id,page){
   st.addEventListener('touchend',e=>{if(Date.now()-(LP.doneAt||0)<600)return;const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.8)step((dx>0?1:-1)*(rtl?1:-1))},{passive:true});
   bkRender(0);
 }
+/* ---------- hide words + recite from memory (free, in the browser) ----------
+   The phone's own speech recognition (Arabic) listens; each heard word is matched with the
+   next hidden word.  Matched words open, skipped words are marked, a word that was heard
+   with a different letter is flagged with the letter (makhraj) difference. */
+const BR={on:false,words:[],ptr:0,ses:null,rec:null,log:[]};
+const BR_PAIRS={'ح':'ه','ه':'ح','ع':'ا','ء':'ا','ق':'ك','ك':'ق','ص':'س','س':'ص','ض':'د','د':'ض','ط':'ت','ت':'ط','ظ':'ز','ز':'ظ','ذ':'ز','ث':'س','غ':'خ','خ':'غ'};
+function brSR(){return window.SpeechRecognition||window.webkitSpeechRecognition}
+function brToggleHide(btn){
+  S.books.hide=!S.books.hide;save();btn&&btn.classList.toggle('on',S.books.hide);
+  const st=$('#bkStage');st&&st.classList.toggle('hide-words',S.books.hide);
+  const bar=$('#bkRec');if(bar)bar.hidden=!S.books.hide;
+  if(!S.books.hide)brStop();else{brRebuild();if(!BR.hinted){BR.hinted=1;toast('Soʻzlar yashirildi. 🎤 ni bosib yoddan oʻqing — soʻzlar ochilib boradi. Soʻzni bossangiz, oʻzi ochiladi.',4200)}}
+}
+function brRebuild(){
+  BR.words=$$('#bkStage .mp-lines .qw:not(.qe)');
+  BR.ptr=BR.words.findIndex(w=>!w.classList.contains('rv'));if(BR.ptr<0)BR.ptr=BR.words.length;
+  brCount();
+  if(BR.on){BR.ses={ptr0:BR.ptr,marks:new Map(),anchor:null};brStatus('Tinglayapman…')}
+  brCursor();
+}
+function brMark(i,kind,info){const w=BR.words[i];if(!w)return;
+  w.classList.remove('ok','bad','miss','near','hp');w.classList.add('rv',kind);
+  if(info)w.dataset.info=info;else delete w.dataset.info;
+  w.title=info||''}
+function brUnmark(i){const w=BR.words[i];if(!w)return;w.classList.remove('rv','ok','bad','miss','near','hp');delete w.dataset.info;w.title=''}
+function brPeek(w){
+  if(w.classList.contains('rv')){if(w.classList.contains('hp'))brUnmark(BR.words.indexOf(w));return}
+  w.classList.add('rv','hp');
+}
+function brLev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let pr=Array.from({length:n+1},(_,j)=>j);
+  for(let i=1;i<=m;i++){const cu=[i];for(let j=1;j<=n;j++)cu[j]=Math.min(pr[j]+1,cu[j-1]+1,pr[j-1]+(a[i-1]===b[j-1]?0:1));pr=cu}return pr[n]}
+function brSim(a,b){return 1-brLev(a,b)/Math.max(a.length,b.length,1)}
+/* which letter was said differently: "ح o‘rniga ه" */
+function brLetterDiff(e,h){
+  if(e.length===h.length){for(let i=0;i<e.length;i++)if(e[i]!==h[i])return `«${e[i]}» oʻrniga «${h[i]}» eshitildi`+(BR_PAIRS[e[i]]===h[i]?' — maxrajga eʼtibor bering':'')}
+  if(h.length<e.length)return 'harf tushib qolganga oʻxshaydi';
+  return 'ortiqcha harf eshitildi';
+}
+function brText(i){return normAr(BR.words[i]&&BR.words[i].dataset.t)}
+/* run the heard words of this listening session against the page, starting where it began */
+function brApply(tokens){
+  const ses=BR.ses;if(!ses)return;
+  for(const i of ses.marks.keys())brUnmark(i);
+  ses.marks.clear();
+  const N=BR.words.length;
+  const toks=tokens.map(normAr).filter(Boolean);
+  /* first find where on the page the reader started (they may begin at any ayah) */
+  if(ses.anchor==null){
+    const like=(e,t)=>e&&t&&(e===t||(e.length>3&&t.length>3&&(e.includes(t)||t.includes(e)))||brSim(e,t)>=0.75);
+    if(toks.length<2&&!(toks.length===1&&toks[0]===brText(ses.ptr0)))return;
+    let best=-1;
+    for(let i=ses.ptr0;i<N;i++){let c=0;for(let k=0;k<3&&k<toks.length;k++)if(like(brText(i+k),toks[k]))c++;
+      if(c>=Math.min(2,toks.length)){best=i;break}}
+    if(best<0){if(toks.length>=6)ses.anchor=ses.ptr0;else{brStatus('Qayerdan boshlaganingizni qidiryapman…');return}}
+    else ses.anchor=best;
+  }
+  let ptr=ses.anchor,miss=0;
+  const set=(i,k,info)=>{brMark(i,k,info);ses.marks.set(i,k)};
+  for(let tk of toks){
+    while(ptr<N&&BR.words[ptr].classList.contains('hp')&&!ses.marks.has(ptr))ptr++;
+    if(ptr>=N)break;
+    /* the reader repeated a word they already said: ignore */
+    let back=false;for(let b=1;b<=3;b++){const e=brText(ptr-b);if(e&&e===tk){back=true;break}}
+    if(back)continue;
+    let hit=-1,how='ok';
+    for(let k=0;k<5&&ptr+k<N;k++){const e=brText(ptr+k);if(!e)continue;
+      if(e===tk||(e.length>3&&tk.length>3&&(e.includes(tk)||tk.includes(e)))){hit=k;break}
+      if(k+1<5&&ptr+k+1<N&&e+brText(ptr+k+1)===tk){hit=k;how='two';break}}
+    if(hit<0){const e=brText(ptr);if(e&&brSim(e,tk)>=0.6){hit=0;how='near'}}
+    if(hit<0){miss++;if(miss>=3){const e=brText(ptr);set(ptr,'bad','Notoʻgʻri oʻqildi — eshitildi: '+tk);ptr++;miss=0}continue}
+    miss=0;
+    for(let k=0;k<hit;k++)set(ptr+k,'miss','Tushib qoldi');
+    const at=ptr+hit;
+    if(how==='near')set(at,'near',brLetterDiff(brText(at),tk));
+    else set(at,'ok');
+    ptr=at+1;if(how==='two'){set(ptr,'ok');ptr++}
+  }
+  BR.ptr=ptr;brCount();
+  brCursor();
+  if(ptr>=N&&N&&!BR.turning){BR.turning=1;setTimeout(()=>{BR.turning=0;brCommit();
+    if(BK.page+BK.n<=604){toast('Sahifa tugadi — keyingisi');bkGo(BK.page+BK.n);try{BR.rec&&BR.rec.abort()}catch(e){}}else brStop()},700)}
+}
+/* write this session's mistakes into the memorization log */
+function brCommit(){const ses=BR.ses;if(!ses)return;
+  for(const [i,k] of ses.marks){if(k==='ok')continue;const w=BR.words[i];if(!w)continue;
+    const it={vk:w.dataset.vk,t:w.dataset.t,k,info:w.dataset.info||''};BR.log.unshift(it);
+    try{mistake(it.vk,'qiroat (kitob)',it.t)}catch(e){}}
+  BR.log=BR.log.slice(0,200);ses.marks=new Map();ses.ptr0=BR.ptr;ses.anchor=null;brCount()}
+/* a small gold bar under the word to be read next (hidden words themselves stay invisible) */
+function brCursor(){const st=$('#bkStage');if(!st)return;let c=$('#brCur');
+  const w=BR.on&&BR.words[BR.ptr];
+  if(!w){if(c)c.hidden=true;return}
+  if(!c){c=document.createElement('div');c.id='brCur';c.className='br-cur';st.appendChild(c)}
+  const r=w.getBoundingClientRect(),o=st.getBoundingClientRect();
+  c.hidden=false;c.style.left=(r.left-o.left+r.width*.12)+'px';c.style.width=(r.width*.76)+'px';c.style.top=(r.bottom-o.top-r.height*.22)+'px'}
+function brCount(){const n=$$('#bkStage .qw.rv.bad,#bkStage .qw.rv.miss,#bkStage .qw.rv.near').length;const b=$('#brN');if(b)b.textContent=n}
+function brStatus(t){const e=$('#brSt');if(e)e.textContent=t||''}
+function brStart(){
+  const SR=brSR();
+  if(!SR){toast('Bu brauzerda nutqni aniqlash yoʻq. Chrome, Edge yoki iPhone’da Safari’dan foydalaning.',4200);return}
+  if(!S.books.hide)brToggleHide($('#bkHide'));
+  BR.on=true;$('#brMic')&&$('#brMic').classList.add('on');brRebuild();
+  const go=()=>{if(!BR.on)return;
+    const r=new SR();r.lang='ar-SA';r.continuous=true;r.interimResults=true;r.maxAlternatives=1;BR.rec=r;
+    BR.ses={ptr0:BR.ptr,marks:new Map(),anchor:null};
+    r.onresult=ev=>{let t='';for(let i=0;i<ev.results.length;i++)t+=' '+ev.results[i][0].transcript;brApply(t.trim().split(/\s+/));brStatus('Tinglayapman…')};
+    r.onerror=ev=>{if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){toast('Mikrofonga ruxsat berilmadi',3000);brStop()}else if(ev.error==='network')brStatus('Internet kerak (nutqni aniqlash)')};
+    r.onend=()=>{brCommit();if(BR.on)setTimeout(go,250)};
+    try{r.start();brStatus('Tinglayapman…')}catch(e){setTimeout(go,600)}
+  };
+  go();
+}
+function brStop(silent){
+  if(!BR.on&&!BR.rec)return;
+  BR.on=false;const r=BR.rec;BR.rec=null;try{r&&r.stop()}catch(e){}
+  if(!silent){brCommit();brStatus('')}
+  const m=$('#brMic');m&&m.classList.remove('on');brCursor();
+}
+function brWire(){
+  $('#brMic').onclick=()=>BR.on?brStop():brStart();
+  $('#brWord').onclick=()=>{let i=BR.ptr;while(i<BR.words.length&&BR.words[i].classList.contains('rv'))i++;if(i<BR.words.length){BR.words[i].classList.add('rv','hp');BR.ptr=i+1;if(BR.ses)BR.ses.ptr0=Math.max(BR.ses.ptr0,BR.ptr)}};
+  $('#brAyah').onclick=()=>{let i=BR.ptr;while(i<BR.words.length&&BR.words[i].classList.contains('rv'))i++;const w=BR.words[i];if(!w)return;const vk=w.dataset.vk;
+    while(i<BR.words.length&&BR.words[i].dataset.vk===vk){if(!BR.words[i].classList.contains('rv'))BR.words[i].classList.add('rv','hp');i++}BR.ptr=i;if(BR.ses)BR.ses.ptr0=Math.max(BR.ses.ptr0,i)};
+  $('#brReset').onclick=()=>{const was=BR.on;if(was)brStop(true);BR.words.forEach((_,i)=>brUnmark(i));brRebuild();brCount();if(was)brStart()};
+  $('#brMist').onclick=brMistakes;
+}
+function brMistakes(){
+  const cur=BR.words.map((w,i)=>({w,i})).filter(({w})=>/\b(bad|miss|near)\b/.test(w.className)&&w.classList.contains('rv'));
+  const lab={bad:'Notoʻgʻri',miss:'Tushib qolgan',near:'Harf xatosi'};
+  const kindOf=w=>w.classList.contains('bad')?'bad':w.classList.contains('miss')?'miss':'near';
+  const rows=cur.map(({w,i})=>{const k=kindOf(w);return `<div class="br-row ${k}"><span class="ar" dir="rtl" lang="ar">${esc(w.dataset.t||'')}</span><span><b>${lab[k]}</b> · ${esc(w.dataset.vk)}${w.dataset.info&&k!=='miss'?`<br><span class="small muted">${esc(w.dataset.info)}</span>`:''}</span><button class="btn sm" data-i="${i}">Tinglash</button></div>`}).join('');
+  openSheet('Qiroatdagi xatolar',`${rows||'<p class="muted">Bu sahifada hozircha xato yoʻq. Barakalloh!</p>'}
+    <p class="small muted" style="margin-top:12px">Tekshiruv telefoningizning arabcha nutqni aniqlash xizmati orqali ishlaydi va taxminiy. U soʻz tushib qolishi, oʻrni almashishi va baʼzi harf (maxraj) farqlarini topadi. Madd uzunligi, gʻunna, qalqala kabi tajvid qoidalarini hozircha aniq baholay olmaydi — ularni ustoz yoki qori ovozi bilan solishtiring.</p>`,b=>{
+    b.onclick=e=>{const x=e.target.closest('[data-i]');if(!x)return;const w=BR.words[+x.dataset.i];if(!w)return;const [s,a]=w.dataset.vk.split(':').map(Number);closeSheet();
+      startProgram({s,from:a,to:a,mode:'oddiy',ayahRep:1,rangeRep:1,pause:0,hideAfter:0,reciter:S.settings.reciter})}});
+}
+addEventListener('hashchange',()=>{if(!/^#\/kitob\//.test(location.hash))brStop(true)});
+
 /* repeat without leaving the book */
 function openRepeatHere({s,a}){openRepeat({s,from:a,to:a})}
 function bkGo(p){
@@ -2073,7 +2223,8 @@ async function bkRender(dir){
   st.classList.remove('turn-f','turn-b');void st.offsetWidth;if(dir)st.classList.add(dir>0?'turn-f':'turn-b');
   if(b.kind==='qcf'){
     st.innerHTML=pages.map(p=>`<section class="mpage bk-page" data-page="${p}" data-ed="${b.ed}"><div class="mp-top"><span class="mp-sura"></span><span class="mp-juz"></span></div><div class="mp-lines" dir="rtl" lang="ar"><div class="mp-load">${p}-sahifa yuklanmoqda…</div></div><div class="mp-num">${arNum(p)}</div></section>`).join('');
-    $$('.mpage',st).forEach(s=>mpRenderPage(s).then(()=>{bkApplyHl();bkSelPaint()}));
+    st.classList.toggle('hide-words',!!S.books.hide);
+    Promise.all($$('.mpage',st).map(s=>mpRenderPage(s).then(()=>{bkApplyHl();bkSelPaint()}))).then(()=>brRebuild());
     for(const p of [BK.page+BK.n,BK.page+BK.n+1,BK.page-1]){if(p>=1&&p<=604){mpLoadPage(p,b.ed).catch(()=>{});mpLoadFont(p,b.ed).catch(()=>{})}}
   }else{
     const p=BK.page;st.innerHTML=`<section class="bk-page bk-text ${b.kind}" data-page="${p}"><div class="mp-top"><span>${surahName(surahOfPage(p))}</span><span>${juzOfPage(p)}-juz</span></div><div class="bk-body">${loaderHTML(p+'-sahifa yuklanmoqda…')}</div><div class="mp-num">${p}</div></section>`;
@@ -2848,7 +2999,7 @@ function mpLoadFont(p,ed){
 }
 /* The API pages verses by the 1405 h. print. In the 1421 h. print some lines moved to the neighbouring page,
    so a v2/v4 page is assembled from the words that really sit on it (word.page_number). */
-const mpPageUrl=(p,v1)=>`${QA}/verses/by_page/${p}?words=true&word_fields=${v1?'code_v1,line_v1':'code_v2,page_number'},line_number&per_page=50`;
+const mpPageUrl=(p,v1)=>`${QA}/verses/by_page/${p}?words=true&word_fields=${v1?'code_v1,line_v1':'code_v2,page_number'},line_number,text_imlaei_simple&per_page=50`;
 function mpLoadPage(p,ed){
   const v1=ed==='v1',key=(v1?'a':'b')+p;
   if(MP.pages.has(key))return MP.pages.get(key);
@@ -2856,7 +3007,7 @@ function mpLoadPage(p,ed){
   const pr=Promise.all(src.map(x=>getJSON(mpPageUrl(x,v1)))).then(js=>{
     const out=[];
     for(const j of js)for(const v of (j.verses||[])){const [s,a]=v.verse_key.split(':').map(Number);
-      const words=(v.words||[]).filter(w=>v1||w.page_number===p).map(w=>({p:w.position,c:v1?w.code_v1:w.code_v2,l:(v1&&w.line_v1)||w.line_number,end:w.char_type_name==='end'}));
+      const words=(v.words||[]).filter(w=>v1||w.page_number===p).map(w=>({p:w.position,c:v1?w.code_v1:w.code_v2,l:(v1&&w.line_v1)||w.line_number,end:w.char_type_name==='end',t:w.text_imlaei_simple||''}));
       if(words.length)out.push({vk:v.verse_key,s,a,juz:v.juz_number,words})}
     return out});
   MP.pages.set(key,pr);pr.catch(()=>MP.pages.delete(key));return pr;
@@ -2879,7 +3030,7 @@ async function mpRenderPage(sec){
   const firstVerseOn=l=>{const x=lines.get(l);return x&&x[0].v};
   for(let l=1;l<=total;l++){
     if(lines.has(l)){
-      h+=`<div class="ml${p<=2?' ml-c':''}">`+lines.get(l).map(({v,w})=>`<span class="qw${w.end?' qe':''}" data-vk="${v.vk}" data-p="${w.p}">${w.c}</span>`).join('')+'</div>';
+      h+=`<div class="ml${p<=2?' ml-c':''}">`+lines.get(l).map(({v,w})=>`<span class="qw${w.end?' qe':''}" data-vk="${v.vk}" data-p="${w.p}"${w.end?'':` data-t="${esc(w.t||'')}"`}>${w.c}</span>`).join('')+'</div>';
       continue;
     }
     /* empty run: surah header and/or basmala */
