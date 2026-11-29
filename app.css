@@ -1,4 +1,5 @@
 :root{
+  -webkit-text-size-adjust:100%;text-size-adjust:100%;
   --bg:#0b1530; --bg2:#13224a; --ink:#f3efe4; --ink2:#c9c3b2; --muted:#8e94a8;
   --card:rgba(14,22,48,.8); --card2:rgba(24,38,78,.82); --line:rgba(232,210,150,.18);
   --gold:#e3c27a; --gold2:#f5dfa6; --accent:#7fd4c1; --danger:#ff8f8f; --ok:#8fe0a9; --warn:#f2c46b;
@@ -724,3 +725,6 @@ body.pg-night .mpage .err,body.pg-night .bk-page .err{color:#ffb3a8}
 .bk-stage .qw.br-now{background:rgba(233,180,40,.42)!important;box-shadow:inset 0 -3px 0 #b0800f;border-radius:6px}
 body.pg-night .bk-stage .qw.br-now{background:rgba(233,180,40,.34)!important;box-shadow:inset 0 -3px 0 #e0ad2a}
 .bk-rec:not(.hiding) .br-hide-only{display:none}
+
+/* iPhone Safari must not enlarge the mushaf letters on its own (that made the page flip between two sizes) */
+.mp-lines,.mp-lines *{-webkit-text-size-adjust:none;text-size-adjust:none}

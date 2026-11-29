@@ -3159,10 +3159,7 @@ function mpFit(sec){
     const again=()=>mpFit(sec);
     try{document.fonts&&document.fonts.ready.then(again)}catch(e){}
     setTimeout(again,350);setTimeout(again,1500);setTimeout(again,4000);setTimeout(()=>{sec._fitLater=0},4100);
-    /* when real glyphs replace placeholders the words change size: refit only if lines no longer fill the width */
-    if(window.ResizeObserver){if(sec._wo)sec._wo.disconnect();
-      sec._wo=new ResizeObserver(()=>{clearTimeout(sec._woT);sec._woT=setTimeout(()=>{if(!mpFitAllowed(sec))return;const w=box.clientWidth,m=widest();if(w&&m&&(m>w*0.997||m<w*0.95))mpFit(sec)},150)});
-      [...box.querySelectorAll('.ml:not(.ml-head):not(.ml-basm) .qw:first-child')].forEach(q=>sec._wo.observe(q))}
+    /* no observer on the words themselves: re-measuring after every size change made the page flip back and forth on iPhone */
     if(window.ResizeObserver&&!sec._ro){let lw=W;sec._ro=new ResizeObserver(()=>{const w=box.clientWidth;if(w&&Math.abs(w-lw)>1&&mpFitAllowed(sec)){lw=w;mpFit(sec)}});sec._ro.observe(box)}
   }
 }
