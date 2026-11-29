@@ -2185,7 +2185,7 @@ function brApply(tokens,depth=0){
     while(ptr<N&&BR.words[ptr].classList.contains('hp')&&!ses.marks.has(ptr))ptr++;
     if(ptr>=N)break;
     /* the reader repeated a word they already said: ignore */
-    let back=false;for(let b=1;b<=3;b++){const e=brText(ptr-b);if(e&&e===tk){back=true;break}}
+    let back=false;if(!brLike(brText(ptr),tk))for(let b=1;b<=3;b++){const e=brText(ptr-b);if(e&&e===tk){back=true;break}}
     if(back)continue;
     let hit=-1,how='ok';
     for(let k=0;k<5&&ptr+k<N;k++){const e=brText(ptr+k);if(!e)continue;
@@ -2219,7 +2219,7 @@ function brCommit(){const ses=BR.ses;if(!ses)return;
   BR.log=BR.log.slice(0,200);ses.marks=new Map();ses.ptr0=BR.ptr;ses.anchor=null;ses.tokOff=0;brCount()}
 /* a small gold bar under the word to be read next (hidden words themselves stay invisible) */
 function brCursor(){const st=$('#bkStage');if(!st)return;let c=$('#brCur');
-  const w=BR.on&&BR.words[BR.ptr];
+  const w=BR.on&&BR.ses&&BR.ses.anchor!=null&&BR.words[BR.ptr];
   if(!w){if(c)c.hidden=true;return}
   if(!c){c=document.createElement('div');c.id='brCur';c.className='br-cur';st.appendChild(c)}
   const r=w.getBoundingClientRect(),o=st.getBoundingClientRect();
