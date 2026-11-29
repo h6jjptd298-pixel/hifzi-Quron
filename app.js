@@ -2146,26 +2146,42 @@ function brLetterDiff(e,h){
   return 'ortiqcha harf eshitildi';
 }
 function brText(i){return normAr(BR.words[i]&&BR.words[i].dataset.t)}
-/* run the heard words of this listening session against the page, starting where it began */
-function brApply(tokens){
+/* is the heard word the same as the page word (the recogniser often joins, splits or slightly changes words) */
+function brLike(e,t){return !!(e&&t&&(e===t||(e.length>3&&t.length>3&&(e.includes(t)||t.includes(e)))||brSim(e,t)>=0.75))}
+/* find where on the open pages the reader is: try every heard word as a possible start (the first ones are often
+   the basmala, the isti'adha or noise) and every word of the pages; the place where 3 of 4 heard words line up wins */
+function brFindAnchor(toks,from=0,near=0){
+  const N=BR.words.length;let best=null;
+  for(let j=from;j<toks.length&&j<from+12;j++){
+    if(toks.length-j<3)break;
+    for(let i=0;i<N;i++){
+      if(!brLike(brText(i),toks[j]))continue;
+      let sc=1,w=i+1;
+      for(let k=j+1;k<j+4&&k<toks.length;k++){for(let d=0;d<3&&w+d<N;d++)if(brLike(brText(w+d),toks[k])){sc++;w=w+d+1;break}}
+      const need=Math.min(3,toks.length-j);
+      if(sc<need)continue;
+      const c={i,j,sc};
+      if(!best||sc>best.sc||(sc===best.sc&&(j<best.j||(j===best.j&&Math.abs(i-near)<Math.abs(best.i-near)))))best=c;
+    }
+    if(best&&best.sc>=4)break;
+  }
+  return best;
+}
+/* run the heard words of this listening session against the page, starting where the reader really began */
+function brApply(tokens,depth=0){
   const ses=BR.ses;if(!ses)return;
   for(const i of ses.marks.keys())brUnmark(i);
   ses.marks.clear();
   const N=BR.words.length;
   const toks=tokens.map(normAr).filter(Boolean);
-  /* first find where on the page the reader started (they may begin at any ayah) */
   if(ses.anchor==null){
-    const like=(e,t)=>e&&t&&(e===t||(e.length>3&&t.length>3&&(e.includes(t)||t.includes(e)))||brSim(e,t)>=0.75);
-    if(toks.length<2&&!(toks.length===1&&toks[0]===brText(ses.ptr0)))return;
-    let best=-1;
-    for(let i=ses.ptr0;i<N;i++){let c=0;for(let k=0;k<3&&k<toks.length;k++)if(like(brText(i+k),toks[k]))c++;
-      if(c>=Math.min(2,toks.length)){best=i;break}}
-    if(best<0){if(toks.length>=6)ses.anchor=ses.ptr0;else{brStatus('Qayerdan boshlaganingizni qidiryapman…');return}}
-    else ses.anchor=best;
+    const a=brFindAnchor(toks,0,ses.ptr0);
+    if(!a){brStatus('Qayerdan boshlaganingizni qidiryapman…');brCursor();return}
+    ses.anchor=a.i;ses.tokOff=a.j;
   }
   let ptr=ses.anchor,miss=0;
   const set=(i,k,info)=>{brMark(i,k,info);ses.marks.set(i,k)};
-  for(let tk of toks){
+  for(let x=ses.tokOff||0;x<toks.length;x++){const tk=toks[x];
     while(ptr<N&&BR.words[ptr].classList.contains('hp')&&!ses.marks.has(ptr))ptr++;
     if(ptr>=N)break;
     /* the reader repeated a word they already said: ignore */
@@ -2176,7 +2192,13 @@ function brApply(tokens){
       if(e===tk||(e.length>3&&tk.length>3&&(e.includes(tk)||tk.includes(e)))){hit=k;break}
       if(k+1<5&&ptr+k+1<N&&e+brText(ptr+k+1)===tk){hit=k;how='two';break}}
     if(hit<0){const e=brText(ptr);if(e&&brSim(e,tk)>=0.6){hit=0;how='near'}}
-    if(hit<0){miss++;if(miss>=3){const e=brText(ptr);set(ptr,'bad','Notoʻgʻri oʻqildi — eshitildi: '+tk);ptr++;miss=0}continue}
+    if(hit<0){miss++;
+      if(miss>=3){
+        /* several words in a row do not fit: maybe the reader jumped to another ayah — look for them on the page first */
+        const j=brFindAnchor(toks,Math.max(ses.tokOff||0,x-2),ptr);
+        if(depth<4&&j&&j.i!==ptr&&j.sc>=3){ses.anchor=j.i;ses.tokOff=j.j;return brApply(tokens,depth+1)}
+        const e=brText(ptr);set(ptr,'bad','Notoʻgʻri oʻqildi — eshitildi: '+tk);ptr++;miss=0}
+      continue}
     miss=0;
     for(let k=0;k<hit;k++)set(ptr+k,'miss','Tushib qoldi');
     const at=ptr+hit;
@@ -2194,7 +2216,7 @@ function brCommit(){const ses=BR.ses;if(!ses)return;
   for(const [i,k] of ses.marks){if(k==='ok')continue;const w=BR.words[i];if(!w)continue;
     const it={vk:w.dataset.vk,t:w.dataset.t,k,info:w.dataset.info||''};BR.log.unshift(it);
     try{mistake(it.vk,'qiroat (kitob)',it.t)}catch(e){}}
-  BR.log=BR.log.slice(0,200);ses.marks=new Map();ses.ptr0=BR.ptr;ses.anchor=null;brCount()}
+  BR.log=BR.log.slice(0,200);ses.marks=new Map();ses.ptr0=BR.ptr;ses.anchor=null;ses.tokOff=0;brCount()}
 /* a small gold bar under the word to be read next (hidden words themselves stay invisible) */
 function brCursor(){const st=$('#bkStage');if(!st)return;let c=$('#brCur');
   const w=BR.on&&BR.words[BR.ptr];
