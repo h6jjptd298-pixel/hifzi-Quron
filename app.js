@@ -531,8 +531,8 @@ const MQ_API='https://www.mp3quran.net/api/v3/ayat_timing';
 
 const kindOf=id=>id?String(id).slice(0,2):'';
 /* surah file + ayah timings → plays without any gap between ayahs */
-function isFile(id){const k=kindOf(id);return k==='qd'||k==='mq'||k==='bt'||k==='lh'}
-function isTimed(id){const k=kindOf(id);return k==='bt'||k==='lh'}
+function isFile(id){const k=kindOf(id);return k==='qd'||k==='mq'||k==='bt'||k==='lh'||k==='az'}
+function isTimed(id){const k=kindOf(id);return k==='bt'||k==='lh'||k==='az'}
 function isSync(id){return isFile(id)}
 function hasWords(id){return kindOf(id)==='qd'}
 function isWhole(id){return kindOf(id)==='ms'}
@@ -543,6 +543,7 @@ function reciterEntries(){
   for(const r of SYNC_RECITERS)out.push({g:'Soʻzma-soʻz yoritiladigan ✦',id:'qd:'+r.id,n:r.name,t:[r.style,'soʻzlar yonib boradi'].filter(Boolean).join(' · '),k:'qd'});
   out.push({g:'Yangi qorilar',id:'lh:1',n:'Muhammad al-Luhaydon',t:'Taʼsirli, yigʻlatuvchi qiroat · oyat vaqtlari shu sayt uchun hisoblangan',k:'lh'});
   out.push({g:'Yangi qorilar',id:'bt:1',n:'Badr at-Turkiy',t:'Oyat vaqtlari shu sayt uchun hisoblangan',k:'bt'});
+  out.push({g:'Yangi qorilar',id:'az:1',n:'Husayn al-Azzom',t:`Yumshoq, sokin qiroat (Iordaniya) · ${Object.keys(AZ_FILES).length} ta sura`,k:'az'});
   out.push({g:'Yangi qorilar',id:'ms:1',n:'Mahdi ash-Shishoniy',t:`Qalin, chuqur ovoz · ${wholeList().length} ta sura · faqat toʻliq sura holida`,k:'ms'});
   for(const r of MQ_RECITERS)out.push({g:'Uzluksiz qiroatlar',id:'mq:'+r[0],n:r[2],t:r[3],k:'mq'});
   for(const [f,n] of EA_RECITERS)out.push({g:'Oyatma-oyat fayllar',id:'ea:'+f,n,t:'',k:'ea'});
@@ -552,6 +553,7 @@ function reciterLabel(id){
   if(!id)return '—';const k=kindOf(id);
   if(k==='bt')return 'Badr at-Turkiy';
   if(k==='lh')return 'Muhammad al-Luhaydon';
+  if(k==='az')return 'Husayn al-Azzom';
   if(k==='ms')return WHOLE.ms.name;
   if(k==='mq'){const r=MQ_BY.get(Number(id.slice(3)));return r?r[2]+(r[3]&&/mur|muj/.test(r[3])?' ('+r[3]+')':''):'Qori'}
   if(k==='ea'){const f=id.slice(3);const r=EA_RECITERS.find(x=>x[0]===f);return r?r[1]:f}
@@ -571,7 +573,7 @@ function reciterInitials(n){const p=String(n).replace(/\(.*?\)/g,'').split(/\s+/
   const a=(p[0]||'Q')[0];let b=p.length>1?p[p.length-1]:'';b=b.replace(/^(al|ash|as|at|ad|ar|az|an)-/i,'');return (a+(b?b[0]:'')).toUpperCase()}
 function reciterSeed(id){let h=7;for(const c of String(id))h=(h*31+c.charCodeAt(0))%9973;return h}
 function reciterMedal(e){
-  const sd=reciterSeed(e.id);const hue={qd:42,lh:160,bt:160,ms:160,mq:205,ea:265}[e.k]||42;
+  const sd=reciterSeed(e.id);const hue={qd:42,lh:160,bt:160,ms:160,az:175,mq:205,ea:265}[e.k]||42;
   return `<span class="medal" style="--mh:${hue+(sd%5)*6-12}"><svg viewBox="0 0 200 200" aria-hidden="true">${rosetteSVG(1+sd%114,{strokeW:1.3})}</svg><b>${esc(reciterInitials(e.n))}</b></span>`;
 }
 
@@ -591,7 +593,10 @@ function applyAudioPrefs(){for(const e of ELS){try{e.volume=S.settings.qoriVol??
    X_T[s] = "b,a1,a2,...,end" where b = first speech (basmala) start and aN = start of ayah N. */
 const TIMED={
   bt:{name:'Badr at-Turkiy',url:s=>`https://cdn.mp3quran.net/audio/badr-turki/r1/${pad3(s)}.mp3`,data:()=>window.BADR_T||{}},
-  lh:{name:'Muhammad al-Luhaydon',url:s=>`https://cdn.mp3quran.net/audio/muhammad-luhaidan/r1/${pad3(s)}.mp3`,data:()=>window.LUH_T||{}}};
+  lh:{name:'Muhammad al-Luhaydon',url:s=>`https://cdn.mp3quran.net/audio/muhammad-luhaidan/r1/${pad3(s)}.mp3`,data:()=>window.LUH_T||{}},
+  az:{name:'Husayn al-Azzom',url:s=>AZ_FILES[s],data:()=>window.AZZ_T||{}}};
+/* Husayn al-Azzom: recordings published on the Internet Archive (archive.org) */
+const AZ_FILES={"1": "https://archive.org/download/20241124_20241124_1556/001%20_%20%D8%B3%D9%88%D8%B1%D8%A9%20%D8%A7%D9%84%D9%81%D8%A7%D8%AA%D8%AD%D8%A9%20%D9%85%D9%86%20%D8%B5%D9%84%D8%A7%D8%A9%20%D8%A7%D9%84%D9%85%D8%BA%D8%B1%D8%A8%20%D8%A7%D9%84%D9%8A%D9%88%D9%85%20-%20%D9%85%D8%B3%D8%AC%D8%AF%20%D8%A8%D9%84%D8%A7%D9%84%20%D8%A8%D9%86%20%D8%B1%D8%A8%D8%A7%D8%AD%20_%20%D8%A7%D9%84%D8%A3%D8%B1%D8%AF%D9%86.mp3", "12": "https://archive.org/download/surat_elmulk/surat_youssef.mp3", "14": "https://archive.org/download/surat_elmulk/surat_ibrahim.mp3", "15": "https://archive.org/download/surat_elmulk/surat_elhajr.mp3", "18": "https://archive.org/download/surat_elmulk/surat_elkahf.mp3", "19": "https://archive.org/download/surat_elmulk/surat_maryam.mp3", "36": "https://archive.org/download/surat_elmulk/surat_yas.mp3", "44": "https://archive.org/download/20241124_20241124_1556/044%20_%20%D8%B3%D9%88%D8%B1%D8%A9%20%D8%A7%D9%84%D8%AF%D8%AE%D8%A7%D9%86%20_%20%D8%A7%D9%84%D9%82%D8%A7%D8%B1%D8%A6%20%D8%AD%D8%B3%D9%8A%D9%86%20%D8%A7%D9%84%D8%B9%D8%B2%D8%A7%D9%85.mp3", "52": "https://archive.org/download/20241124_20241124_1556/052%20_%20%D8%B3%D9%88%D8%B1%D8%A9%20%D8%A7%D9%84%D8%B7%D9%88%D8%B1%20_%20%D8%B3%D9%88%D8%B1%D8%A9%20%D8%A7%D9%84%D8%B7%D9%88%D8%B1%20%D9%83%D8%A7%D9%85%D9%84%D8%A9.mp3", "55": "https://archive.org/download/surat_elmulk/surat_elrahman.mp3", "67": "https://archive.org/download/20241124_20241124_1556/067%20_%20%D8%B3%D9%88%D8%B1%D8%A9%20%D8%A7%D9%84%D9%85%D9%84%D9%83%20%D8%AA%D9%84%D8%A7%D9%88%D8%A9%20%D8%AE%D8%A7%D8%B4%D8%B9%D8%A9%20%D8%A8%D8%AF%D9%88%D9%86%20%D8%B5%D8%AF%D9%89%20__%20%D8%A7%D9%84%D9%82%D8%A7%D8%B1%D8%A6%20%D8%AD%D8%B3%D9%8A%D9%86%20%D8%A7%D9%84%D8%B9%D8%B2%D8%A7%D9%85.mp3", "75": "https://archive.org/download/20241124_20241124_1556/075%20_%20%D8%B3%D9%88%D8%B1%D8%A9%20%D8%A7%D9%84%D9%82%D9%8A%D8%A7%D9%85%D8%A9%20%D9%83%D8%A7%D9%85%D9%84%D8%A9%20%D8%A8%D8%AF%D9%88%D9%86%20%D9%85%D8%A4%D8%AB%D8%B1%D8%A7%D8%AA__%20%D8%A7%D9%84%D9%82%D8%A7%D8%B1%D8%A6%20%D8%AD%D8%B3%D9%8A%D9%86%20%D8%A7%D9%84%D8%B9%D8%B2%D8%A7%D9%85.mp3", "79": "https://archive.org/download/20241124_20241124_1556/079%20_%20%D8%B3%D9%88%D8%B1%D8%A9%20%D8%A7%D9%84%D9%86%D8%A7%D8%B2%D8%B9%D8%A7%D8%AA%20%D8%A8%D8%AF%D9%88%D9%86%20%D9%85%D8%A4%D8%AB%D8%B1%D8%A7%D8%AA%20_%20%D8%A7%D9%84%D9%82%D8%A7%D8%B1%D8%A6%20%D8%AD%D8%B3%D9%8A%D9%86%20%D8%A7%D9%84%D8%B9%D8%B2%D8%A7%D9%85.mp3", "89": "https://archive.org/download/20241124_20241124_1556/089%20_%20%D8%B3%D9%88%D8%B1%D8%A9%20%D8%A7%D9%84%D9%81%D8%AC%D8%B1%20%D9%85%D9%83%D8%AA%D9%88%D8%A8%D8%A9%20%D9%83%D8%A7%D9%85%D9%84%D8%A9%20%D8%A8%D8%B5%D9%88%D8%AA%20%D8%AD%D8%B3%D9%8A%D9%86%20%D8%A7%D9%84%D8%B9%D8%B2%D8%A7%D9%85%20_%20Quran%20Surah%20Al-Fajr.mp3"};
 const timedCache={};
 function timedFor(kind,s){
   const k=kind+s;if(timedCache[k])return timedCache[k];
@@ -602,6 +607,8 @@ function timedFor(kind,s){
 /* Whole-surah recordings (no ayah timings): played and repeated as a full surah */
 const WHOLE={ms:{name:'Mahdi ash-Shishoniy',base:'https://podcasts.qurancentral.com/mahdi-ash-shishani/',files:{1:'surat-al-fatiha',36:'sourate-ya-sin',52:'sourate-at-tur',55:'sourate-ar-rahman',57:'sourate-al-hadid',58:'sourate-al-mujadalah',59:'sourate-al-hashr',60:'surat-al-mumtahanah-english',61:'sourate-as-saff-english',62:'sourate-al-jumu-a',63:'sourate-al-munaafiqoon-english',64:'sourate-at-taghabun',67:'sourate-al-mulk',68:'sourate-al-qalam',69:'sourate-al-haaqqah',70:'sourate-al-ma-arij',76:'surat-al-insan-english',78:'surat-an-naba',79:'sourate-an-naazi-aat',80:'sourate-abasa',81:'sourate-at-takwir',82:'sourate-al-infitar',83:'sourate-al-mutaffifin',85:'sourate-al-burooj-2-0',87:'sourate-al-a-laa-emotional-quran-recitation',91:'sourate-shams',98:'sourate-al-bayyinah',99:'sourate-az-zalzalah',100:'sourate-al-adiyate',107:'sourate-al-ma-un',109:'sourate-al-kaafiroon-english-and-french-translation'}}};
 function wholeHas(id,s){return isWhole(id)&&!!WHOLE.ms.files[s]}
+/* does this reciter have this surah at all? */
+function recHas(id,s){return kindOf(id)==='az'?!!AZ_FILES[s]:(!isWhole(id)||wholeHas(id,s))}
 function wholeList(){return Object.keys(WHOLE.ms.files).map(Number)}
 /* a timed reciter whose timings for this surah are missing is played as a whole surah */
 function wholeOnly(rid,s){return isWhole(rid)||(isTimed(rid)&&!timedFor(kindOf(rid),s))}
@@ -695,8 +702,8 @@ function elPause(el){if(el&&!el.paused){P.selfPause=performance.now();el.pause()
 const flowOK=(clip,nx)=>!!(nx&&nx.clip&&clip.file&&nx.clip.file&&nx.clip.src===clip.src&&clip.end!=null&&nx.clip.start-clip.end>-0.3&&nx.clip.start-clip.end<1.5);
 
 async function startProgram(cfg){
-  if(isWhole(cfg.reciter)&&!wholeHas(cfg.reciter,cfg.s)){
-    toast(`${WHOLE.ms.name}ning ${surahName(cfg.s)} surasi yozuvi yoʻq — Mishari al-Afasiy ovozida ijro etiladi`,4000);
+  if(!recHas(cfg.reciter,cfg.s)){
+    toast(`${reciterLabel(cfg.reciter)}ning ${surahName(cfg.s)} surasi yozuvi yoʻq — Mishari al-Afasiy ovozida ijro etiladi`,4000);
     cfg=Object.assign({},cfg,{reciter:'qd:7'});
   }
   stopProgram(true);
@@ -1109,34 +1116,35 @@ function viewHome(){
   if(typeof renderKhatm==='function')renderKhatm($('#khatmHome'),true);
 }
 /* the strip at the top of the home screen: your reciter first, then the best-known voices */
-const REC_TOP=['mq:92','qd:7','lh:1','mq:54','mq:31','qd:2','mq:133','mq:86','ms:1','bt:1','qd:9','mq:221','mq:30','mq:118','mq:112','mq:53','mq:109','mq:20'];
+const REC_TOP=['mq:92','qd:7','lh:1','az:1','mq:54','mq:31','qd:2','mq:133','mq:86','ms:1','bt:1','qd:9','mq:221','mq:30','mq:118','mq:112','mq:53','mq:109','mq:20'];
 function recStripHTML(){
   const all=reciterEntries();const by=new Map(all.map(e=>[e.id,e]));const cur=S.settings.reciter;
   const ids=[cur,...(S.recentRec||[]),...REC_TOP].filter((x,i,a)=>by.has(x)&&a.indexOf(x)===i).slice(0,16);
   return ids.map(id=>{const e=by.get(id);return `<button class="rs ${id===cur?'on':''}" data-rec="${esc(id)}">${reciterMedal(e)}<span class="rs-n">${esc(e.n.replace(/\s*\(.*?\)/,''))}</span><span class="rs-t">${id===cur?'tanlangan':esc(REC_TAG[e.k])}</span></button>`}).join('')+`<button class="rs rs-more" onclick="document.getElementById('recAll').click()"><span class="medal rs-plus"><b>+${all.length-ids.length}</b></span><span class="rs-n">Barcha qorilar</span><span class="rs-t">pastda</span></button>`;
 }
-const REC_TAG={qd:'✦ soʻzma-soʻz',mq:'∞ uzluksiz',lh:'∞ uzluksiz',bt:'∞ uzluksiz',ms:'toʻliq sura',ea:'oyatma-oyat'};
+const REC_TAG={qd:'✦ soʻzma-soʻz',mq:'∞ uzluksiz',lh:'∞ uzluksiz',bt:'∞ uzluksiz',az:'∞ uzluksiz',ms:'toʻliq sura',ea:'oyatma-oyat'};
 function renderRecGrid(q){
   const el=$('#recGrid');if(!el)return;const f=UI.recF||'all';q=(q??($('#recHomeQ')?$('#recHomeQ').value:'')).toLowerCase().replace(/[ʻʼ'`-]/g,'');
   const cur=S.settings.reciter;
-  const list=reciterEntries().filter(e=>(f==='all'||(f==='new'?['lh','bt','ms'].includes(e.k):e.k===f))&&(!q||e.n.toLowerCase().replace(/[ʻʼ'`-]/g,'').includes(q)));
+  const list=reciterEntries().filter(e=>(f==='all'||(f==='new'?['lh','bt','ms','az'].includes(e.k):e.k===f))&&(!q||e.n.toLowerCase().replace(/[ʻʼ'`-]/g,'').includes(q)));
   el.innerHTML=list.length?list.map(e=>`<button class="rc ${e.id===cur?'on':''}" data-rec="${esc(e.id)}">${reciterMedal(e)}<span class="rc-n">${esc(e.n)}</span><span class="rc-t">${esc([e.k==='qd'||e.k==='mq'?e.t.split(' · ')[0]:'',REC_TAG[e.k]].filter(Boolean).join(' · '))}</span>${e.id===cur?'<span class="rc-cur">tanlangan</span>':''}</button>`).join(''):'<div class="empty">Hech narsa topilmadi</div>';
 }
 /* a reciter's own page: choose a surah and listen */
 function openReciterPage(id){
   const e=reciterEntries().find(x=>x.id===id);if(!e)return;
   const norm=x=>(x||'').toLowerCase().replace(/[ʻʼ'`‘’-]/g,'');
-  const has=s=>!isWhole(id)||wholeHas(id,s);
+  const has=s=>recHas(id,s);
   const render=q=>{q=norm(q);const list=CHAPTERS.filter(c=>has(c.id)&&(!q||String(c.id)===q||norm(c.name).includes(q)||(c.ar||'').includes(q)));
     return list.length?'<div class="rec-list">'+list.map(c=>`<button class="rec-item sura-item" data-s="${c.id}"><span class="sn">${c.id}</span><span class="rn">${esc(c.name)}<br><span class="rt">${c.count} oyat · ${c.place==='madinah'?'Madaniy':'Makkiy'}</span></span><span class="sa" lang="ar">${esc(c.ar||'')}</span><svg width="18" height="18"><use href="#ic-play"/></svg></button>`).join('')+'</div>':'<p class="muted">Hech narsa topilmadi</p>'};
   const info={qd:'Butun sura bitta fayldan oʻqiladi: oyatlar orasida uzilish yoʻq, qori aytayotgan har bir soʻz yonib boradi.',mq:'Butun sura bitta fayldan oʻqiladi: oyatlar orasida uzilish yoʻq. Oyat vaqtlari MP3Quran.net ning rasmiy maʼlumotidan olingan.',
+    az:'Yozuvlar Internet Archive (archive.org) dagi ochiq toʻplamdan olingan. Hozircha faqat mavjud suralar bor. Oyat chegaralari shu sayt uchun avtomatik hisoblangan — vaqtlari tayyor boʻlmagan suralar toʻliq holda ijro etiladi.',
     lh:'Butun sura bitta fayldan, uzilishsiz. Oyat chegaralari shu sayt uchun avtomatik hisoblangan — ayrim joyda bir soniyagacha farq qilishi mumkin. Vaqtlari hali tayyor boʻlmagan suralar toʻliq holda ijro etiladi.',bt:'Butun sura bitta fayldan, uzilishsiz. Oyat chegaralari shu sayt uchun avtomatik hisoblangan — ayrim joyda bir soniyagacha farq qilishi mumkin.',
     ms:'Bu qorining yozuvlari faqat toʻliq sura holida bor: oyatma-oyat takrorlab boʻlmaydi.',ea:'Har oyat alohida fayl. Keyingi oyat oldindan yuklab qoʻyiladi, lekin fayllar orasida juda qisqa tanaffus sezilishi mumkin.'}[e.k];
   openSheet(e.n,`<div class="rp-head">${reciterMedal(e)}<div><div class="rp-tag">${esc(REC_TAG[e.k])}${e.t&&e.k!=='qd'?' · '+esc(e.t):''}</div><p class="small muted" style="margin:6px 0 0">${info}</p></div></div>
     <div class="row" style="margin:12px 0"><button class="btn primary" id="rpGo"><svg><use href="#ic-play"/></svg>${surahName(S.last.s)} surasini tinglash</button>
     <button class="btn ${S.settings.reciter===id?'on':''}" id="rpSet">${S.settings.reciter===id?'✓ Asosiy qori':'Asosiy qori qilish'}</button></div>
     <input class="rec-search" id="rpQ" placeholder="Sura nomi yoki raqami…" autocomplete="off"><div id="rpBox">${render('')}</div>`,b=>{
-    const play=s=>{closeSheet();S.settings.reciter=id;save();if(isWhole(id)&&!wholeHas(id,s)){toast('Bu qorida ushbu sura yoʻq');return}go(`read/${s}/1`);startReading(s,1)};
+    const play=s=>{closeSheet();S.settings.reciter=id;save();if(!recHas(id,s)){toast('Bu qorida ushbu sura yoʻq');return}go(`read/${s}/1`);startReading(s,1)};
     $('#rpGo',b).onclick=()=>play(S.last.s);
     $('#rpSet',b).onclick=()=>{closeSheet();setReciter(id);renderRecGrid()};
     $('#rpQ',b).oninput=ev=>{$('#rpBox',b).innerHTML=render(ev.target.value)};
@@ -1788,7 +1796,7 @@ function openReciterSheet(){
   const render=q=>{q=(q||'').toLowerCase();let h='',g=null;
     for(const e of list){
       if(q&&!(e.n+' '+e.t).toLowerCase().includes(q))continue;
-      const na=isWhole(e.id)&&!wholeHas(e.id,s);
+      const na=!recHas(e.id,s);
       if(e.g!==g){if(g!==null)h+='</div>';h+=`<div class="rec-grp">${esc(e.g)}</div><div class="rec-list">`;g=e.g}
       const sub=[REC_TAG[e.k],e.k==='qd'?e.t.split(' · ')[0]:e.t,na?`${surahName(s)} surasi yoʻq`:''].filter(Boolean).join(' · ');
       h+=`<button class="rec-item ${e.id===cur?'on':''}" data-id="${esc(e.id)}">${reciterMedal(e)}<span class="rn">${esc(e.n)}${sub?`<br><span class="rt">${esc(sub)}</span>`:''}</span>${e.id===cur?'<span class="tick">✓</span>':''}</button>`;
