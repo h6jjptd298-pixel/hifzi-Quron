@@ -322,12 +322,14 @@ function joinHints(w,next){
 'use strict';
 
 function themeForHour(h=new Date().getHours()){return h>=5&&h<8?'tong':h>=8&&h<17?'kun':h>=17&&h<20?'kech':'tun'}
-function currentTheme(){return S.settings.theme==='auto'?themeForHour():S.settings.theme}
+/* the automatic theme keeps the calm navy design at every hour; the light 'Kun' theme is still there to choose */
+function autoTheme(h=new Date().getHours()){return h>=5&&h<8?'tong':h>=17&&h<20?'kech':'tun'}
+function currentTheme(){return S.settings.theme==='auto'?autoTheme():S.settings.theme}
 function applyTheme(){
   const t=currentTheme();
   if(t==='tun')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',t);
   const meta=document.querySelector('meta[name=theme-color]');
-  meta&&meta.setAttribute('content',{tong:'#16203d',kun:'#d9eef2',kech:'#0e1430',tun:'#0b1530'}[t]);
+  meta&&meta.setAttribute('content',{tong:'#121c35',kun:'#d9eef2',kech:'#111a33',tun:'#10192F'}[t]);
   Sky.setScene(t);
 }
 function applyPaper(){document.body.classList.toggle('paper',!!S.settings.paper);applyNight()}
@@ -365,10 +367,10 @@ const Sky=(()=>{
   const cv=document.getElementById('sky');const ctx=cv.getContext('2d');
   let W=0,H=0,DPR=1,scene='tun',stars=[],motes=[],clouds=[],skyline=null,bg=null,last=0,raf=0,t0=performance.now(),calm=false,shoot=null;
   const PAL={
-    tun:{sky:['#050a1c','#0b1530','#17244d','#22305e'],glow:'rgba(160,190,255,.20)',body:'moon',bodyPos:[.78,.2],sil:'#060b1a',win:'rgba(180,220,255,.7)',stars:1,clouds:.05,rays:0,mote:'rgba(200,225,255,'},
-    tong:{sky:['#141d3a','#2b4373','#5f86bd','#b3cdea'],glow:'rgba(190,220,255,.40)',body:'sun',bodyPos:[.3,.78],sil:'#141c36',win:'rgba(200,230,255,.55)',stars:.3,clouds:.5,rays:.25,mote:'rgba(210,235,255,'},
+    tun:{sky:['#0b1326','#10192F','#141f3b','#18243f'],glow:'rgba(170,190,240,.12)',body:'moon',bodyPos:[.88,.125],sil:'#0a1122',win:'rgba(232,212,160,.5)',stars:1,clouds:0,rays:0,mote:'rgba(200,225,255,'},
+    tong:{sky:['#0d1530','#121c35','#1a2848','#2a3a5e'],glow:'rgba(232,212,160,.10)',body:'moon',bodyPos:[.88,.125],sil:'#0b1326',win:'rgba(232,212,160,.45)',stars:.5,clouds:.08,rays:0,mote:'rgba(210,235,255,'},
     kun:{sky:['#9fd3e6','#c7e7ef','#e3f1f4','#eef6f8'],glow:'rgba(240,250,255,.55)',body:'sun',bodyPos:[.75,.16],sil:'rgba(80,110,130,.18)',win:null,stars:0,clouds:.8,rays:.35,mote:'rgba(255,255,255,'},
-    kech:{sky:['#0b1130','#1b285a','#34548c','#6f9cc4'],glow:'rgba(140,200,255,.35)',body:'sun',bodyPos:[.62,.84],sil:'#0a1024',win:'rgba(170,220,255,.7)',stars:.5,clouds:.45,rays:.2,mote:'rgba(170,220,255,'}
+    kech:{sky:['#0b1228','#111a33','#18244a','#26355a'],glow:'rgba(232,212,160,.09)',body:'moon',bodyPos:[.88,.125],sil:'#0a1124',win:'rgba(232,212,160,.5)',stars:.7,clouds:.06,rays:0,mote:'rgba(170,220,255,'}
   };
   function level(){return S.settings.motion==='off'?0:(S.settings.motion==='low'||calm||matchMedia('(prefers-reduced-motion: reduce)').matches)?.35:1}
   function resize(){
@@ -381,8 +383,8 @@ const Sky=(()=>{
     if(!W||!H)return;
     const p=PAL[scene],R=rng(42);
     const area=W*H/1e6;
-    stars=Array.from({length:Math.round(220*area*p.stars)+(p.stars?40:0)},()=>({x:R()*W,y:R()*H*.75,r:R()*1.3+.2,ph:R()*6.28,sp:.4+R()*1.2}));
-    motes=Array.from({length:Math.round(26*area)+8},()=>({x:R()*W,y:R()*H,r:R()*1.8+.6,vy:-(4+R()*10),vx:(R()-.5)*4,ph:R()*6.28}));
+    stars=Array.from({length:Math.round(70*area*p.stars)+(p.stars?14:0)},()=>({x:R()*W,y:R()*H*.75,r:R()*1.3+.2,ph:R()*6.28,sp:.4+R()*1.2}));
+    motes=Array.from({length:Math.round(8*area)+3},()=>({x:R()*W,y:R()*H,r:R()*1.8+.6,vy:-(4+R()*10),vx:(R()-.5)*4,ph:R()*6.28}));
     clouds=Array.from({length:Math.round(4+6*p.clouds)},(_,i)=>({x:R()*W*1.4-W*.2,y:H*(.08+R()*.45),s:.6+R()*1.2,v:3+R()*7,o:p.clouds*(0.35+R()*.4)}));
     bg=document.createElement('canvas');bg.width=cv.width;bg.height=cv.height;const b=bg.getContext('2d');b.setTransform(DPR,0,0,DPR,0,0);
     const g=b.createLinearGradient(0,0,0,H);p.sky.forEach((c,i)=>g.addColorStop(i/(p.sky.length-1),c));b.fillStyle=g;b.fillRect(0,0,W,H);
@@ -426,13 +428,13 @@ const Sky=(()=>{
       for(let i=0;i<12;i++){ctx.rotate(Math.PI/6);const a=p.rays*(.25+.25*Math.sin(t*.15+i));const g=ctx.createLinearGradient(0,0,Math.max(W,H),0);
         g.addColorStop(0,`rgba(210,235,255,${a*.25})`);g.addColorStop(1,'rgba(210,235,255,0)');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.max(W,H)*1.2,-40);ctx.lineTo(Math.max(W,H)*1.2,40);ctx.fill()}ctx.restore()}
     /* stars */
-    if(stars.length){ctx.save();for(const s of stars){const a=.35+.65*Math.abs(Math.sin(s.ph+t*s.sp*.6));ctx.globalAlpha=a*(scene==='tun'?1:.6);ctx.fillStyle='#f0f6ff';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,6.28);ctx.fill()}ctx.restore();
+    if(stars.length){ctx.save();for(const s of stars){const a=.2+.4*Math.abs(Math.sin(s.ph+t*s.sp*.6));ctx.globalAlpha=a*(scene==='tun'?1:.6);ctx.fillStyle='#f0f6ff';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,6.28);ctx.fill()}ctx.restore();
       if(scene==='tun'&&lv>.5){if(!shoot&&Math.random()<.0025)shoot={x:Math.random()*W*.7+W*.2,y:Math.random()*H*.3,l:0};
         if(shoot){shoot.l+=7;ctx.save();ctx.strokeStyle='rgba(255,250,235,.8)';ctx.lineWidth=1.4;ctx.globalAlpha=Math.max(0,1-shoot.l/260);ctx.beginPath();ctx.moveTo(shoot.x-shoot.l,shoot.y+shoot.l*.45);ctx.lineTo(shoot.x-shoot.l+60,shoot.y+shoot.l*.45-27);ctx.stroke();ctx.restore();if(shoot.l>260)shoot=null}}}
     /* clouds */
     for(const c of clouds){const x=((c.x+t*c.v)%(W*1.6))-W*.3;cloud(x,c.y,c.s,c.o)}
     /* skyline */
-    ctx.save();ctx.globalAlpha=.7;ctx.drawImage(skyline,0,0,W,H);ctx.restore();
+    ctx.save();ctx.globalAlpha=.4;ctx.drawImage(skyline,0,0,W,H);ctx.restore();
     /* floating light motes */
     ctx.save();ctx.globalCompositeOperation='lighter';
     for(const m of motes){const y=((m.y+m.vy*t)%H+H)%H,x=m.x+Math.sin(t*.3+m.ph)*14+m.vx*t%W;const a=.15+.25*Math.abs(Math.sin(t*.5+m.ph));
@@ -588,7 +590,7 @@ function reciterInitials(n){const p=String(n).replace(/\(.*?\)/g,'').split(/\s+/
 function reciterSeed(id){let h=7;for(const c of String(id))h=(h*31+c.charCodeAt(0))%9973;return h}
 function reciterMedal(e){
   const sd=reciterSeed(e.id);const hue={qd:42,lh:160,bt:160,ms:160,az:175,af:120,om:190,mq:205,ea:265}[e.k]||42;
-  return `<span class="medal" style="--mh:${hue+(sd%5)*6-12}"><svg viewBox="0 0 200 200" aria-hidden="true">${rosetteSVG(1+sd%114,{strokeW:1.3})}</svg><b>${esc(reciterInitials(e.n))}</b></span>`;
+  return `<span class="medal"><svg viewBox="0 0 200 200" aria-hidden="true">${rosetteSVG(1+sd%114,{strokeW:1.1})}</svg><b>${esc(reciterInitials(e.n))}</b></span>`;
 }
 
 ;
@@ -1103,10 +1105,10 @@ function viewHome(){
     <div class="rec-top-h"><b>Qorilar</b><span class="row" style="gap:6px"><button class="icon-btn rs-arr" data-d="-1" aria-label="Oldingi qorilar">‹</button><button class="icon-btn rs-arr" data-d="1" aria-label="Keyingi qorilar">›</button><button class="btn sm ghost" id="recAll">Barchasi (${reciterEntries().length}) ›</button></span></div>
     <div class="rec-strip" id="recStrip">${recStripHTML()}</div>
     <div class="quick">
-      <button class="qa" data-listen="${S.last.s}/${S.last.a}"><svg><use href="#ic-play"/></svg><b>Davom ettirish</b><span>${surahName(S.last.s)} · ${S.last.a}-oyat</span></button>
-      <button class="qa" id="qaVoice"><svg><use href="#ic-mic"/></svg><b>Oyatni ovozdan topish</b><span>Bir-ikki soʻz oʻqing — qaysi oyat ekanini topadi</span></button>
-      <button class="qa" data-go="read"><svg><use href="#ic-book"/></svg><b>Qurʼon kitoblari</b><span>Mushaflar, tajvidli nashr, tarjimalar</span></button>
-      <button class="qa" id="qaDuel"><svg><use href="#ic-test"/></svg><b>Musobaqa</b><span>Qori boshlaydi — davomini siz aytasiz</span></button>
+      <button class="qa" data-listen="${S.last.s}/${S.last.a}"><span class="qa-i"><svg><use href="#ic-q-resume"/></svg></span><b>Davom ettirish</b><span>${surahName(S.last.s)} · ${S.last.a}-oyat</span></button>
+      <button class="qa" id="qaVoice"><span class="qa-i"><svg><use href="#ic-q-mic"/></svg></span><b>Ovozdan topish</b><span>Oʻqing — oyatni topadi</span></button>
+      <button class="qa" data-go="read"><span class="qa-i"><svg><use href="#ic-q-book"/></svg></span><b>Qurʼon kitoblari</b><span>Mushaf va tarjimalar</span></button>
+      <button class="qa" id="qaDuel"><span class="qa-i"><svg><use href="#ic-q-trophy"/></svg></span><b>Musobaqa</b><span>Qori boshlaydi, siz davom eting</span></button>
     </div>
   </section>
   <div class="search" style="margin:4px 0 12px"><svg><use href="#ic-search"/></svg>
@@ -1744,7 +1746,7 @@ async function viewSettings(){
   <div class="grid g2">
    <div class="card stack"><h3>Koʻrinish</h3>
     <div class="field"><span class="lbl">Mavzu (fon)</span><div class="seg" id="sTheme">${Object.entries(THEME_LABEL).map(([k,l])=>`<button data-v="${k}" class="${st.theme===k?'on':''}">${l}</button>`).join('')}</div>
-     <span class="small muted">“Avtomatik” — kun vaqtiga qarab tong, kun, kechqurun va tun almashadi.</span></div>
+     <span class="small muted">“Avtomatik” — kun vaqtiga qarab tong, kechqurun va tun tuslari almashadi (hammasi toʻq). Yorugʻ fon kerak boʻlsa, “Kun”ni tanlang.</span></div>
     <div class="field"><span class="lbl">Harakat (animatsiya)</span><div class="seg" id="sMotion">${[['full','Toʻliq'],['low','Sekin'],['off','Oʻchiq']].map(([k,l])=>`<button data-v="${k}" class="${st.motion===k?'on':''}">${l}</button>`).join('')}</div></div>
     <div class="switch"><span>Yodlash paytida harakatni sekinlashtirish</span><input type="checkbox" id="sCalm" ${st.calmHifz?'checked':''}></div>
     <div class="field"><span class="lbl">Arabcha matn oʻlchami: <b id="fsv">${st.fontSize}</b> px</span><input type="range" id="sFont" min="22" max="64" value="${st.fontSize}"></div>
