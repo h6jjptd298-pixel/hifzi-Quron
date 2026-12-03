@@ -2101,9 +2101,7 @@ function viewBook(id,page){
   if(!LP.wired){LP.wired=1;addEventListener('mousemove',e=>{if(LP.t||LP.active){if(lpMove(e.clientX,e.clientY))e.preventDefault()}});
     addEventListener('mouseup',()=>{if(LP.t||LP.active)lpEnd()})}
   /* swipe */
-  let sx=0,sy=0;const st=stg;
-  st.addEventListener('touchstart',e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
-  st.addEventListener('touchend',e=>{if(Date.now()-(LP.doneAt||0)<600)return;const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.8)step((dx>0?1:-1)*(rtl?1:-1))},{passive:true});
+  bkFlipWire(stg,rtl,step);
   bkRender(0);
 }
 /* ---------- hide words + recite from memory (free, in the browser) ----------
@@ -2286,6 +2284,53 @@ addEventListener('hashchange',()=>{if(!/^#\/kitob\//.test(location.hash))brStop(
 
 /* repeat without leaving the book */
 function openRepeatHere({s,a}){openRepeat({s,from:a,to:a})}
+/* ---------- turning the page with a finger, like a real book ----------
+   The page follows the finger around its spine; let go past a third of the way (or flick) and it turns over,
+   otherwise it falls back. Arabic mushafs turn right-to-left, translations left-to-right. */
+function bkFlipWire(st,rtl,step){
+  const F={};
+  const reset=()=>{if(F.pg){F.pg.style.transition='';F.pg.style.transform='';F.pg.style.removeProperty('--flip');F.pg.classList.remove('flip-pg')}
+    if(F.under)F.under.remove();st.classList.remove('flipping');Object.keys(F).forEach(k=>delete F[k])};
+  st.addEventListener('touchstart',e=>{if(e.touches.length!==1||F.busy)return;const t=e.touches[0];F.sx=t.clientX;F.sy=t.clientY;F.t0=performance.now();F.on=false;F.no=false},{passive:true});
+  st.addEventListener('touchmove',e=>{
+    if(F.busy||F.no||F.sx==null)return;const t=e.touches[0];const dx=t.clientX-F.sx,dy=t.clientY-F.sy;
+    if(!F.on){
+      if(LP.active||BR.on&&false)return;
+      if(Math.abs(dy)>14&&Math.abs(dy)>Math.abs(dx)){F.no=true;return}       /* scrolling the page: leave it */
+      if(Math.abs(dx)<14||Math.abs(dx)<Math.abs(dy)*1.3)return;
+      const dir=(dx>0?1:-1)*(rtl?1:-1);                                         /* +1 next, -1 previous */
+      const target=BK.page+dir*BK.n;if(target<1||target>604){F.no=true;return}
+      if(LP.t){clearTimeout(LP.t);LP.t=0}
+      const pages=[...st.querySelectorAll('.bk-page')];if(!pages.length){F.no=true;return}
+      /* the page that turns is the one on the side the finger starts from; it hinges on the opposite edge */
+      const originRight=dx>0;
+      const pg=pages.reduce((a,b)=>originRight?(b.getBoundingClientRect().left<a.getBoundingClientRect().left?b:a):(b.getBoundingClientRect().left>a.getBoundingClientRect().left?b:a));
+      const r=pg.getBoundingClientRect(),sr=st.getBoundingClientRect();
+      const under=document.createElement('div');under.className='bk-under '+(originRight?'from-l':'from-r');
+      under.style.cssText=`left:${r.left-sr.left}px;top:${r.top-sr.top}px;width:${r.width}px;height:${r.height}px`;
+      under.innerHTML=`<span>${rtl?arNum(target):target}</span>`;
+      st.appendChild(under);
+      pg.classList.add('flip-pg');pg.style.transformOrigin=originRight?'right center':'left center';
+      st.classList.add('flipping');
+      Object.assign(F,{on:true,dir,pg,under,W:r.width,sign:originRight?1:-1,lx:t.clientX,lt:performance.now(),v:0});
+    }
+    e.preventDefault();
+    const now=performance.now();F.v=(t.clientX-F.lx)/Math.max(1,now-F.lt);F.lx=t.clientX;F.lt=now;
+    const p=Math.max(0,Math.min(1,(dx*F.sign)/F.W));F.p=p;
+    F.pg.style.transform=`rotateY(${F.sign*p*178}deg)`;F.pg.style.setProperty('--flip',p.toFixed(3));
+  },{passive:false});
+  const end=()=>{
+    if(!F.on){F.sx=null;return}
+    const p=F.p||0,fling=F.v*F.sign>0.55,back=F.v*F.sign<-0.4;
+    const go=(p>0.33||fling)&&!back;F.busy=true;
+    const ms=Math.round(260+(go?1-p:p)*220);
+    F.pg.style.transition=`transform ${ms}ms cubic-bezier(.25,.8,.25,1)`;
+    requestAnimationFrame(()=>{F.pg.style.transform=go?`rotateY(${F.sign*180}deg)`:'rotateY(0deg)';F.pg.style.setProperty('--flip',go?'1':'0')});
+    setTimeout(()=>{const d=F.dir;reset();if(go){BK.flipTurn=1;step(d)}},ms+20);
+  };
+  st.addEventListener('touchend',end,{passive:true});
+  st.addEventListener('touchcancel',()=>{if(F.on){F.p=0;F.v=0;end()}else F.sx=null},{passive:true});
+}
 function bkGo(p){
   p=clamp(Math.round(p)||1,1,604);const d=p>BK.page?1:p<BK.page?-1:0;
   if(d===0&&$('#bkStage')&&$('#bkStage').children.length)return;
@@ -2306,7 +2351,7 @@ async function bkRender(dir){
   $('#bkPage').value=BK.page;$('#bkSlide').value=BK.page;$('#bkSura').value=surahOfPage(BK.page);$('#bkJuz').value=juzOfPage(BK.page);
   bkMenuClose();bkMarks();
   st.classList.toggle('spread',spread);
-  st.classList.remove('turn-f','turn-b');void st.offsetWidth;if(dir)st.classList.add(dir>0?'turn-f':'turn-b');
+  st.classList.remove('turn-f','turn-b','turn-in');void st.offsetWidth;if(BK.flipTurn){BK.flipTurn=0;st.classList.add('turn-in')}else if(dir)st.classList.add(dir>0?'turn-f':'turn-b');
   if(b.kind==='qcf'){
     st.innerHTML=pages.map(p=>`<section class="mpage bk-page" data-page="${p}" data-ed="${b.ed}"><div class="mp-top"><span class="mp-sura"></span><span class="mp-juz"></span></div><div class="mp-lines" dir="rtl" lang="ar"><div class="mp-load">${p}-sahifa yuklanmoqda…</div></div><div class="mp-num">${arNum(p)}</div></section>`).join('');
     st.classList.toggle('hide-words',!!S.books.hide);

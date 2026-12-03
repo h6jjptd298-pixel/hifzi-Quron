@@ -848,3 +848,18 @@ html[data-theme="kun"] .medal{background:radial-gradient(circle at 50% 35%,#2434
 .da-lbl{font-family:var(--ui);font-size:12px;font-weight:500;letter-spacing:.14em}
 .quick{grid-auto-rows:1fr}
 .pattern{opacity:.045}
+/* ---------- finger page turn ---------- */
+.bk-stage.flipping{transform-style:preserve-3d}
+.bk-page.flip-pg{position:relative;z-index:3;backface-visibility:hidden;-webkit-backface-visibility:hidden;will-change:transform;box-shadow:0 10px 40px rgba(0,0,0,calc(.15 + var(--flip,0)*.35))}
+.bk-page.flip-pg::after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;opacity:calc(var(--flip,0)*1.4);
+  background:linear-gradient(to left,rgba(0,0,0,.28),rgba(0,0,0,0) 55%,rgba(255,255,255,.18))}
+.bk-stage .bk-page.flip-pg[style*="left center"]::after{background:linear-gradient(to right,rgba(0,0,0,.28),rgba(0,0,0,0) 55%,rgba(255,255,255,.18))}
+.bk-under{position:absolute;z-index:1;border-radius:6px;background:#fbf6e4;box-shadow:inset 0 0 0 1px rgba(0,0,0,.05);display:grid;place-items:end center;padding-bottom:10px;color:#9a8a5a;font-size:13px;pointer-events:none;
+  background-image:repeating-linear-gradient(to bottom,transparent 0 46px,rgba(120,100,50,.07) 46px 47px)}
+.bk-under.from-l{background-color:#f6efd7}
+body.pg-night .bk-under{background-color:#17191e;color:#8a7d5a;background-image:repeating-linear-gradient(to bottom,transparent 0 46px,rgba(232,212,160,.05) 46px 47px)}
+.bk-stage.turn-in>*{animation:bkTurnIn .28s ease-out}
+@keyframes bkTurnIn{from{opacity:.55}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.bk-page.flip-pg{transition:none!important}}
+.bk-stage{touch-action:pan-y pinch-zoom}
+.bk-bar{position:relative;z-index:6}
