@@ -1079,6 +1079,8 @@ function loaderHTML(t='Yuklanmoqda…'){return `<div class="loader"><div class="
 /* ---------- account: optional sign-in + cross-device sync (Supabase) ---------- */
 const SB_URL='https://jypkhlxtkkvdfaeyqfxs.supabase.co',SB_KEY='sb_publishable_BnuP2Ei-5Pi7DI-tGtYyFg_EqWJ1c6W';
 const AUTH_KEY='quron.auth',SITE_URL='https://h6jjptd298-pixel.github.io/hifzi-Quron/';
+/* inside the store app Google refuses embedded sign-in and Apple would also require its own sign-in, so the account is web-only for now */
+const ACCT_OFF=!!window.ReactNativeWebView;
 const Acct={sess:null,state:'idle',lastSync:0,pushT:null,busy:false,err:''};
 try{Acct.sess=JSON.parse(localStorage.getItem(AUTH_KEY)||'null')}catch(e){Acct.sess=null}
 function acctSave(){try{Acct.sess?localStorage.setItem(AUTH_KEY,JSON.stringify(Acct.sess)):localStorage.removeItem(AUTH_KEY)}catch(e){}}
@@ -1122,7 +1124,7 @@ async function acctSync(first){
   catch(e){Acct.state=e.message==='auth'?'idle':'err';Acct.err=e.message==='auth'?'':'Sinxronlab boʻlmadi — internet qaytganda yana urinadi'}
   Acct.busy=false;acctBadge();if(UI.route==='settings'||UI.route==='kirish')acctPaint()}
 function acctDirty(){if(!Acct.sess)return;clearTimeout(Acct.pushT);Acct.pushT=setTimeout(()=>acctSync(false),5000)}
-function acctBadge(){const b=$('#acctBtn');if(!b)return;b.classList.toggle('in',!!Acct.sess);b.classList.toggle('err',Acct.state==='err');b.title=Acct.sess?('Hisob: '+Acct.sess.email):'Kirish'}
+function acctBadge(){const b=$('#acctBtn');if(!b)return;if(ACCT_OFF){b.remove();return}b.classList.toggle('in',!!Acct.sess);b.classList.toggle('err',Acct.state==='err');b.title=Acct.sess?('Hisob: '+Acct.sess.email):'Kirish'}
 function acctAgo(){if(!Acct.lastSync)return'hali sinxronlanmagan';const m=Math.round((Date.now()-Acct.lastSync)/6e4);return m<1?'hozirgina sinxronlandi':m+' daqiqa oldin sinxronlandi'}
 async function acctGoogle(){location.href=SB_URL+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(acctRedirect())}
 async function acctEmail(email){await sbAuth('otp?redirect_to='+encodeURIComponent(acctRedirect()),{email,create_user:true})}
@@ -1134,7 +1136,8 @@ const GOOGLE_G='<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="tru
 function viewLogin(){
   app.innerHTML=`<section class="auth-wrap"><div class="auth-card card" id="authCard"></div></section>`;acctPaint()}
 function acctPaint(){
-  const box=$('#authCard')||$('#acctCard');if(!box)return;const inSettings=box.id==='acctCard';
+  const box=$('#authCard')||$('#acctCard');if(!box)return;
+  if(ACCT_OFF){if(box.id==='acctCard')box.remove();else box.innerHTML='<h1 class="auth-h">Hisob</h1><p class="auth-sub">Hisobga kirish hozircha faqat saytda ishlaydi. Ilovada maʼlumotlaringiz shu telefonda saqlanadi.</p><button class="btn primary auth-go" data-go="home">Bosh sahifaga</button>';return}const inSettings=box.id==='acctCard';
   if(Acct.sess){
     box.innerHTML=`${inSettings?'<h3>Hisob</h3>':`<div class="auth-mark"><svg viewBox="0 0 40 40"><use href="#ic-star"/></svg></div><h1 class="auth-h">${Acct.justIn?'Xush kelibsiz':'Hisobingiz'}</h1>`}
      <div class="auth-who"><span class="auth-ava">${esc((Acct.sess.email||'?')[0].toUpperCase())}</span><div><b>${esc(Acct.sess.email)}</b><div class="small muted" id="acctSt">${Acct.state==='sync'?'Sinxronlanmoqda…':Acct.err?esc(Acct.err):acctAgo()}</div></div></div>
@@ -3401,7 +3404,7 @@ function raNotice(rid){
   $('#themeQuick').onclick=()=>{const order=['auto','tong','kun','kech','tun'];S.settings.theme=order[(order.indexOf(S.settings.theme)+1)%order.length];save();applyTheme();toast('Mavzu: '+THEME_LABEL[S.settings.theme])};
 
   await Promise.race([Promise.all([initChapters(),initReciters()]),sleep(4000)]);
-  route();acctBadge();if(Acct.sess)acctSync(!!Acct.first),Acct.first=false;
+  route();acctBadge();if(Acct.sess&&!ACCT_OFF)acctSync(!!Acct.first),Acct.first=false;
   setTimeout(()=>$('#splash').classList.add('done'),400);
   if(!SYNC_RECITERS.length)initReciters();
   if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
