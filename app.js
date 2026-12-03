@@ -106,7 +106,7 @@ S=deepMerge(structuredClone(DEFAULTS),S||{});
 if(S.settings.reciter==='ea:Alafasy_128kbps'&&!S.settings.recMig){S.settings.reciter='qd:7'}S.settings.recMig=1;
 function deepMerge(a,b){for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&a[k]&&typeof a[k]==='object'&&!Array.isArray(a[k]))deepMerge(a[k],b[k]);else a[k]=b[k]}return a}
 let saveT=null;
-function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(STORE,JSON.stringify(S))}catch(e){toast('Maʼlumotni saqlab boʻlmadi: xotira toʻlgan boʻlishi mumkin')}},250)}
+function save(){S._t=Date.now();try{acctDirty()}catch(e){}clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(STORE,JSON.stringify(S))}catch(e){toast('Maʼlumotni saqlab boʻlmadi: xotira toʻlgan boʻlishi mumkin')}},250)}
 function logActivity(n=1){const k=dayKey();S.log[k]=(S.log[k]||0)+n;save()}
 function markMem(vk,on=true){if(on){S.mem[vk]=S.mem[vk]||{d:dayKey(),r:dayKey(),s:1,m:0}}else delete S.mem[vk];save()}
 function reviewed(vk){const m=S.mem[vk];if(!m)return;m.r=dayKey();m.s=Math.min(5,(m.s||0)+1);save()}
@@ -1075,6 +1075,98 @@ function groupRanges(vks){
 }
 function loaderHTML(t='Yuklanmoqda…'){return `<div class="loader"><div class="spin"></div><div>${esc(t)}</div></div>`}
 
+
+/* ---------- account: optional sign-in + cross-device sync (Supabase) ---------- */
+const SB_URL='https://jypkhlxtkkvdfaeyqfxs.supabase.co',SB_KEY='sb_publishable_BnuP2Ei-5Pi7DI-tGtYyFg_EqWJ1c6W';
+const AUTH_KEY='quron.auth',SITE_URL='https://h6jjptd298-pixel.github.io/hifzi-Quron/';
+const Acct={sess:null,state:'idle',lastSync:0,pushT:null,busy:false,err:''};
+try{Acct.sess=JSON.parse(localStorage.getItem(AUTH_KEY)||'null')}catch(e){Acct.sess=null}
+function acctSave(){try{Acct.sess?localStorage.setItem(AUTH_KEY,JSON.stringify(Acct.sess)):localStorage.removeItem(AUTH_KEY)}catch(e){}}
+function acctRedirect(){return location.protocol.startsWith('http')&&!/^(localhost|127\.)/.test(location.hostname)?location.origin+location.pathname:SITE_URL}
+function jwtPayload(t){try{return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))}catch(e){return{}}}
+function sessFrom(o){const p=jwtPayload(o.access_token);return{at:o.access_token,rt:o.refresh_token,exp:+o.expires_at||p.exp||(Date.now()/1e3+(+o.expires_in||3600)),email:(o.user&&o.user.email)||p.email||'',uid:(o.user&&o.user.id)||p.sub}}
+/* tokens arrive in the hash after the Google page or the email link; read them before the router sees the hash */
+function acctFromHash(){
+  const h=location.hash.slice(1);if(!/(^|&)(access_token|error_description)=/.test(h))return false;
+  const q=new URLSearchParams(h);
+  if(q.get('access_token')){Acct.sess=sessFrom(Object.fromEntries(q));acctSave();Acct.justIn=true;Acct.first=true}
+  else Acct.err=q.get('error_description')||'Kirib boʻlmadi';
+  history.replaceState(null,'',location.pathname+location.search+'#/kirish');return true}
+async function sbAuth(path,body){const r=await fetch(SB_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.msg||j.error_description||j.message||('Xato '+r.status));return j}
+async function acctToken(){
+  const s=Acct.sess;if(!s)return null;
+  if(s.exp-60>Date.now()/1e3)return s.at;
+  try{const j=await sbAuth('token?grant_type=refresh_token',{refresh_token:s.rt});Acct.sess=sessFrom(j);acctSave();return Acct.sess.at}
+  catch(e){if(navigator.onLine){Acct.sess=null;acctSave();acctBadge()}return null}}
+async function sbRest(method,q,body){const t=await acctToken();if(!t)throw new Error('auth');
+  const r=await fetch(SB_URL+'/rest/v1/user_state'+q,{method,headers:{apikey:SB_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:body?JSON.stringify(body):undefined});
+  if(r.status===401){Acct.sess=null;acctSave();acctBadge();throw new Error('auth')}if(!r.ok)throw new Error('Server '+r.status);return method==='GET'?r.json():null}
+/* the whole state is one document; the newer copy wins, and the first sign-in on a device merges both so nothing is lost */
+function syncBody(){const d=structuredClone(S);delete d.settings.recMig;return d}
+function unionInto(a,b){
+  for(const k of ['mem','bookmarks','notes'])for(const [key,v] of Object.entries(b[k]||{})){const x=a[k][key];if(!x||(v.t||0)>(x.t||0)||(v.r||'')>(x.r||''))a[k][key]=v}
+  for(const [d,n] of Object.entries(b.log||{}))a.log[d]=Math.max(a.log[d]||0,n);
+  Object.assign(a.plan.done,b.plan&&b.plan.done||{});
+  const seen=new Set(a.mistakes.map(m=>JSON.stringify(m)));for(const m of b.mistakes||[])if(!seen.has(JSON.stringify(m)))a.mistakes.push(m);
+  for(const [k,v] of Object.entries(b.testBest||{}))a.testBest[k]=Math.max(a.testBest[k]||0,v);
+  return a}
+function acctApply(remote){S=deepMerge(structuredClone(DEFAULTS),remote);try{localStorage.setItem(STORE,JSON.stringify(S))}catch(e){}applyTheme();applyPaper();if(UI.route!=='kitob')route()}
+async function acctSync(first){
+  if(!Acct.sess||Acct.busy||!navigator.onLine)return;Acct.busy=true;Acct.state='sync';acctBadge();
+  try{
+    const rows=await sbRest('GET','?select=data,updated_at');const rem=rows[0]&&rows[0].data;
+    if(rem&&first){const merged=unionInto(deepMerge(structuredClone(DEFAULTS),rem),S);merged._t=Date.now();acctApply(merged);await sbRest('POST','',{data:syncBody(),updated_at:new Date().toISOString()})}
+    else if(rem&&(rem._t||0)>(S._t||0))acctApply(rem);
+    else if(!rem||(S._t||0)>(rem._t||0)){if(!S._t)S._t=Date.now();await sbRest('POST','',{data:syncBody(),updated_at:new Date().toISOString()})}
+    Acct.state='ok';Acct.lastSync=Date.now();Acct.err=''}
+  catch(e){Acct.state=e.message==='auth'?'idle':'err';Acct.err=e.message==='auth'?'':'Sinxronlab boʻlmadi — internet qaytganda yana urinadi'}
+  Acct.busy=false;acctBadge();if(UI.route==='settings'||UI.route==='kirish')acctPaint()}
+function acctDirty(){if(!Acct.sess)return;clearTimeout(Acct.pushT);Acct.pushT=setTimeout(()=>acctSync(false),5000)}
+function acctBadge(){const b=$('#acctBtn');if(!b)return;b.classList.toggle('in',!!Acct.sess);b.classList.toggle('err',Acct.state==='err');b.title=Acct.sess?('Hisob: '+Acct.sess.email):'Kirish'}
+function acctAgo(){if(!Acct.lastSync)return'hali sinxronlanmagan';const m=Math.round((Date.now()-Acct.lastSync)/6e4);return m<1?'hozirgina sinxronlandi':m+' daqiqa oldin sinxronlandi'}
+async function acctGoogle(){location.href=SB_URL+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(acctRedirect())}
+async function acctEmail(email){await sbAuth('otp?redirect_to='+encodeURIComponent(acctRedirect()),{email,create_user:true})}
+async function acctLogout(){const t=Acct.sess&&Acct.sess.at;Acct.sess=null;acctSave();acctBadge();if(t)fetch(SB_URL+'/auth/v1/logout',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+t}}).catch(()=>{})}
+async function acctDelete(){/* deletes the account and its synced copy; data on this device stays */
+  try{const t=await acctToken();if(!t)throw 0;const r=await fetch(SB_URL+'/rest/v1/rpc/delete_me',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:'{}'});if(!r.ok)throw 0}
+  catch(e){toast('Oʻchirib boʻlmadi: internetni tekshiring');return false}Acct.sess=null;acctSave();acctBadge();return true}
+const GOOGLE_G='<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+function viewLogin(){
+  app.innerHTML=`<section class="auth-wrap"><div class="auth-card card" id="authCard"></div></section>`;acctPaint()}
+function acctPaint(){
+  const box=$('#authCard')||$('#acctCard');if(!box)return;const inSettings=box.id==='acctCard';
+  if(Acct.sess){
+    box.innerHTML=`${inSettings?'<h3>Hisob</h3>':`<div class="auth-mark"><svg viewBox="0 0 40 40"><use href="#ic-star"/></svg></div><h1 class="auth-h">${Acct.justIn?'Xush kelibsiz':'Hisobingiz'}</h1>`}
+     <div class="auth-who"><span class="auth-ava">${esc((Acct.sess.email||'?')[0].toUpperCase())}</span><div><b>${esc(Acct.sess.email)}</b><div class="small muted" id="acctSt">${Acct.state==='sync'?'Sinxronlanmoqda…':Acct.err?esc(Acct.err):acctAgo()}</div></div></div>
+     <p class="small muted">Yodlamalar, xatchoʻplar, xatolar, reja va sozlamalar shu hisobga bogʻlandi. Boshqa telefon yoki kompyuterda shu hisob bilan kirsangiz, hammasi oʻsha yerda ham chiqadi.</p>
+     <div class="row"><button class="btn primary" id="acSync">Hozir sinxronlash</button><button class="btn" id="acOut">Chiqish</button>${inSettings?'':'<button class="btn ghost" data-go="home">Bosh sahifaga</button>'}</div>
+     <button class="btn ghost sm auth-del" id="acDel">Hisobni oʻchirish</button>`;
+    $('#acSync').onclick=()=>acctSync(false);
+    $('#acOut').onclick=async()=>{await acctLogout();toast('Hisobdan chiqildi. Maʼlumotlar shu qurilmada qoldi.');acctPaint()};
+    $('#acDel').onclick=async()=>{if(confirm('Hisobingiz va serverdagi barcha nusxa butunlay oʻchirilsinmi? Shu qurilmadagi maʼlumotlar qoladi. Bu amalni ortga qaytarib boʻlmaydi.')&&await acctDelete()){toast('Hisob oʻchirildi');acctPaint()}};
+    Acct.justIn=false;return}
+  box.innerHTML=`${inSettings?'<h3>Hisob</h3>':`<div class="auth-mark"><svg viewBox="0 0 40 40"><use href="#ic-star"/></svg></div><h1 class="auth-h">Hisobga kirish</h1><p class="auth-sub">Yodlaganlaringiz barcha qurilmalaringizda birdek saqlansin.</p>`}
+   <button class="btn auth-google" id="acG">${GOOGLE_G}<span>Google bilan kirish</span></button>
+   <div class="auth-or"><span>yoki</span></div>
+   <form id="acForm" class="stack" novalidate>
+    <label class="field"><span class="lbl">Elektron pochta</span><input type="email" id="acMail" autocomplete="email" inputmode="email" placeholder="ism@gmail.com" required></label>
+    <button class="btn primary auth-go" id="acSend" type="submit">Kirish havolasini yuborish</button>
+   </form>
+   <div class="auth-msg small" id="acMsg" role="status">${Acct.err?esc(Acct.err):''}</div>
+   <p class="small muted auth-note">Parol kerak emas. Kirish ixtiyoriy: kirmasangiz ham ilovaning hamma imkoniyati ishlaydi, maʼlumotlar faqat shu qurilmada saqlanadi.</p>
+   ${inSettings?'':'<button class="btn ghost auth-skip" data-go="home">Kirmasdan davom etish</button>'}`;
+  const msg=$('#acMsg');if(Acct.err)msg.classList.add('bad');Acct.err='';
+  $('#acG').onclick=()=>{if(!navigator.onLine){toast('Internet yoʻq');return}acctGoogle()};
+  $('#acForm').onsubmit=async e=>{e.preventDefault();const em=$('#acMail').value.trim();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)){msg.className='auth-msg small bad';msg.textContent='Pochta manzilini toʻgʻri yozing';return}
+    const b=$('#acSend');b.disabled=true;b.textContent='Yuborilmoqda…';
+    try{await acctEmail(em);msg.className='auth-msg small ok';msg.innerHTML=`<b>${esc(em)}</b> manziliga kirish havolasi yuborildi. Pochtangizni oching va havolani shu qurilmada bosing. Xat koʻrinmasa, “Spam” papkasini tekshiring.`;b.textContent='Qayta yuborish'}
+    catch(err){msg.className='auth-msg small bad';msg.textContent=/rate|seconds|limit/i.test(err.message)?'Juda tez-tez soʻraldi. Bir oz kutib, qayta urinib koʻring.':'Yuborib boʻlmadi: '+err.message;b.textContent='Kirish havolasini yuborish'}
+    b.disabled=false}}
+acctFromHash();
+addEventListener('online',()=>acctSync(false));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Acct.sess&&Date.now()-Acct.lastSync>60000)acctSync(false)});
+
 /* ---------- router ---------- */
 function go(r){const h='#/'+r;if(location.hash===h)route();else location.hash=h}
 function route(){
@@ -1086,7 +1178,7 @@ function route(){
   app.classList.remove('view-enter');void app.offsetWidth;app.classList.add('view-enter');
   if(r==='read'){if(!h[1]){UI.s=0;return viewLibrary()}const s=clamp(Number(h[1])||S.last.s||1,1,114);const a=Number(h[2])||0;return viewRead(s,a)}
   if(r==='kitob')return viewBook(h[1],Number(h[2])||0);
-  ({home:viewHome,plan:viewPlan,test:viewTest,stats:viewStats,settings:viewSettings}[r]||viewHome)();
+  ({home:viewHome,plan:viewPlan,test:viewTest,stats:viewStats,settings:viewSettings,kirish:viewLogin}[r]||viewHome)();
   scrollTo({top:0});
 }
 addEventListener('hashchange',route);
@@ -1743,6 +1835,7 @@ function viewStats(){
 async function viewSettings(){
   const st=S.settings;
   app.innerHTML=`<section class="hero"><div class="greet">Sozlamalar</div><h1>Oʻzingizga moslang</h1></section>
+  <div class="card stack acct-card" id="acctCard" style="margin-bottom:14px"></div>
   <div class="grid g2">
    <div class="card stack"><h3>Koʻrinish</h3>
     <div class="field"><span class="lbl">Mavzu (fon)</span><div class="seg" id="sTheme">${Object.entries(THEME_LABEL).map(([k,l])=>`<button data-v="${k}" class="${st.theme===k?'on':''}">${l}</button>`).join('')}</div>
@@ -1773,7 +1866,7 @@ async function viewSettings(){
     <div class="row"><button class="btn" id="sExp"><svg><use href="#ic-download"/></svg>Maʼlumotlarni saqlab olish</button>
      <label class="btn" style="cursor:pointer">Fayldan tiklash<input type="file" id="sImp" accept="application/json" hidden></label></div>
     <button class="btn" id="sReset" style="color:var(--danger)">Barcha maʼlumotlarni oʻchirish</button>
-    <p class="small muted">Maʼlumotlar (yodlamalar, xatchoʻplar, reja) faqat shu qurilmadagi brauzerda saqlanadi. Boshqa qurilmaga oʻtkazish uchun “saqlab olish” faylidan foydalaning.</p>
+    <p class="small muted">Hisobga kirmagan boʻlsangiz, maʼlumotlar faqat shu qurilmada saqlanadi. Hisobsiz boshqa qurilmaga oʻtkazish uchun “saqlab olish” faylidan foydalaning.</p>
    </div>
   </div>
   <div id="sExtra"></div>
@@ -1789,9 +1882,10 @@ async function viewSettings(){
     <li><b>Tabiat ovozlari</b> — qurilmaning oʻzida yaratiladi.</li>
     <li><b>Zaxira matn</b> — AlQuran.cloud.</li>
    </ul>
-   <p class="muted">Maxfiylik: ilova hech qanday shaxsiy maʼlumot yigʻmaydi, hisob talab qilmaydi va reklama yoʻq. Yodlamalar, reja va sozlamalar faqat shu qurilmada saqlanadi. Allohim barcha manba egalarini mukofotlasin.</p>
+   <p class="muted">Maxfiylik: hisob ixtiyoriy, reklama yoʻq. Hisobga kirmasangiz, yodlamalar, reja va sozlamalar faqat shu qurilmada saqlanadi. Kirsangiz, ular faqat sizning qurilmalaringiz oʻrtasida sinxronlash uchun pochta manzilingiz bilan birga himoyalangan serverda (Supabase) saqlanadi va hech kimga berilmaydi. Hisobni istalgan vaqtda oʻchirish mumkin. Allohim barcha manba egalarini mukofotlasin.</p>
    <p><a href="privacy.html" target="_blank" rel="noopener" style="color:var(--gold2)">Maxfiylik siyosati va yordam →</a></p>
   </div>`;
+  acctPaint();
   const seg=(id,key,after)=>{$(id).onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;st[key]=b.dataset.v;save();$$(id+' button').forEach(x=>x.classList.toggle('on',x===b));after&&after()}};
   seg('#sTheme','theme',applyTheme);seg('#sMotion','motion',()=>Sky.restart());
   const sw=(id,key,after)=>{$(id).onchange=e=>{st[key]=e.target.checked;save();after&&after()}};
@@ -3307,7 +3401,7 @@ function raNotice(rid){
   $('#themeQuick').onclick=()=>{const order=['auto','tong','kun','kech','tun'];S.settings.theme=order[(order.indexOf(S.settings.theme)+1)%order.length];save();applyTheme();toast('Mavzu: '+THEME_LABEL[S.settings.theme])};
 
   await Promise.race([Promise.all([initChapters(),initReciters()]),sleep(4000)]);
-  route();
+  route();acctBadge();if(Acct.sess)acctSync(!!Acct.first),Acct.first=false;
   setTimeout(()=>$('#splash').classList.add('done'),400);
   if(!SYNC_RECITERS.length)initReciters();
   if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
