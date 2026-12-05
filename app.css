@@ -898,3 +898,4 @@ body.bk-wide .bk-stage.hide-words{padding-bottom:90px}
 .acct-card #acForm{max-width:420px}
 @media (max-width:520px){.auth-card{padding:26px 18px}}
 .acct-card .auth-note{text-align:left;max-width:420px}
+.rp-bio{margin:8px 0 0;line-height:1.55;font-size:14px;color:var(--text,inherit)}
