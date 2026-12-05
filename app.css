@@ -947,3 +947,6 @@ body.bk-wide .bk-stage{padding-bottom:110px}
 .bkn-s:hover{background:var(--card2)}
 .bkn-s.on{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 10%,transparent)}
 .bkn-s .sn{width:30px;height:30px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);font-size:12px}
+/* full-screen player: keep the top row below the iPhone status bar / notch (home-screen mode) */
+.fx-top{padding-top:calc(12px + env(safe-area-inset-top));padding-left:calc(16px + env(safe-area-inset-left));padding-right:calc(16px + env(safe-area-inset-right))}
+.top{padding-top:calc(12px + env(safe-area-inset-top))}

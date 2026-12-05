@@ -710,6 +710,8 @@ function timedFor(kind,s){
 const WHOLE={ms:{name:'Mahdi ash-Shishoniy',base:'https://podcasts.qurancentral.com/mahdi-ash-shishani/',files:{1:'surat-al-fatiha',36:'sourate-ya-sin',52:'sourate-at-tur',55:'sourate-ar-rahman',57:'sourate-al-hadid',58:'sourate-al-mujadalah',59:'sourate-al-hashr',60:'surat-al-mumtahanah-english',61:'sourate-as-saff-english',62:'sourate-al-jumu-a',63:'sourate-al-munaafiqoon-english',64:'sourate-at-taghabun',67:'sourate-al-mulk',68:'sourate-al-qalam',69:'sourate-al-haaqqah',70:'sourate-al-ma-arij',76:'surat-al-insan-english',78:'surat-an-naba',79:'sourate-an-naazi-aat',80:'sourate-abasa',81:'sourate-at-takwir',82:'sourate-al-infitar',83:'sourate-al-mutaffifin',85:'sourate-al-burooj-2-0',87:'sourate-al-a-laa-emotional-quran-recitation',91:'sourate-shams',98:'sourate-al-bayyinah',99:'sourate-az-zalzalah',100:'sourate-al-adiyate',107:'sourate-al-ma-un',109:'sourate-al-kaafiroon-english-and-french-translation'}}};
 function wholeHas(id,s){return isWhole(id)&&!!WHOLE.ms.files[s]}
 /* does this reciter have this surah at all? */
+/* the next surah (after s) that this reciter has recorded; 0 if none */
+function nextRecSurah(id,s){for(let n=s+1;n<=114;n++)if(recHas(id,n))return n;return 0}
 function recHas(id,s){const k=kindOf(id);if(k==='af')return !!AF_FILES[s];if(k==='om')return !!OM_FILES[s];if(k==='md')return !!MD_FILES[s];return k==='az'?!!AZ_FILES[s]:(!isWhole(id)||wholeHas(id,s))}
 function wholeList(){return Object.keys(WHOLE.ms.files).map(Number)}
 /* a timed reciter whose timings for this surah are missing is played as a whole surah */
@@ -958,7 +960,7 @@ async function preloadItem(it,nx){
 }
 /* reading on into the next surah: have its timings and the start of its file ready */
 function warmNextSurah(cfg){
-  const ns=cfg.s+1;if(wholeOnly(cfg.reciter,ns))return;
+  const ns=nextRecSurah(cfg.reciter,cfg.s);if(!ns||wholeOnly(cfg.reciter,ns))return;
   clipFor(cfg.reciter,ns,1).then(c=>{const cur=P.el||A,alt=cur===A?A2:A;if(alt.dataset.src===c.src||cur.dataset.src===c.src||!alt.paused&&!alt.ended)return;
     resolveSrc(c.src).then(u=>{alt.dataset.src=c.src;alt.preload='auto';alt.src=u;alt.load()})}).catch(()=>{});
 }
@@ -1015,12 +1017,13 @@ function prevAyah(){
 }
 function onProgramDone(cfg){
   $('#plBar').style.width='100%';
-  if(cfg.reading&&S.settings.autoNext!==false&&cfg.s<114&&cfg.to===COUNTS[cfg.s-1]&&!P.sleepEnd){
-    const ns=cfg.s+1;updatePlayerText({s:cfg.s,a:cfg.to},'Sura tugadi — keyingi sura');
+  const ns=cfg.reading&&cfg.s<114?nextRecSurah(cfg.reciter,cfg.s):0;
+  if(ns&&S.settings.autoNext!==false&&cfg.to>=recMaxAyah(cfg.reciter,cfg.s)&&!P.sleepEnd){
+    updatePlayerText({s:cfg.s,a:cfg.to},'Sura tugadi — keyingi sura');
     toast(`${surahName(ns)} surasiga oʻtilmoqda`,2200);
     const tok=P.token;setTimeout(()=>{if(tok!==P.token)return;
       if(UI.route==='read'&&UI.s===cfg.s)location.hash='#/read/'+ns;
-      startProgram(Object.assign({},cfg,{s:ns,from:1,to:COUNTS[ns-1]}))},650);
+      startProgram(Object.assign({},cfg,{s:ns,from:1,to:recMaxAyah(cfg.reciter,ns)}))},650);
     return;
   }
   if(cfg.reading){updatePlayerText({s:cfg.s,a:cfg.to},'Sura tugadi');}
@@ -2076,9 +2079,12 @@ function fxSubsApply(){
   $('#fxTrBtn').classList.toggle('on',!!S.settings.rxTr);
 }
 function fxSura(d){
-  const cur=(P.cfg&&P.cfg.s)||FX.s;const ns=clamp(cur+d,1,114);if(ns===cur)return;
+  const cur=(P.cfg&&P.cfg.s)||FX.s,rid=(P.cfg&&P.cfg.reciter)||S.settings.reciter;
+  /* skip surahs this reciter has not recorded */
+  let ns=cur;for(let n=cur+d;n>=1&&n<=114;n+=d)if(recHas(rid,n)){ns=n;break}
+  if(ns===cur){toast(`${reciterLabel(rid)}da ${d>0?'keyingi':'oldingi'} sura yoʻq`);return}
   if(UI.route==='read'&&UI.s===cur)location.hash='#/read/'+ns;
-  if(P.cfg&&P.playing)startProgram(Object.assign({},P.cfg,{s:ns,from:1,to:COUNTS[ns-1],reading:true,mode:'oddiy',ayahRep:1,rangeRep:1}));
+  if(P.cfg&&P.playing)startProgram(Object.assign({},P.cfg,{s:ns,from:1,to:recMaxAyah(rid,ns),reading:true,mode:'oddiy',ayahRep:1,rangeRep:1}));
   else{S.last={s:ns,a:1};save();fxRender(ns).then(()=>fxSync(ns,1,true))}
   toast(surahName(ns)+' surasi');
 }
