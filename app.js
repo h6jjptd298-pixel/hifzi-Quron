@@ -1250,7 +1250,7 @@ function route(){
   const h=location.hash.replace(/^#\/?/,'').split('/');
   const r=h[0]||'home';UI.route=r;
   $$('[data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===(r==='kitob'?'read':r)));
-  document.body.classList.toggle('bk-wide',r==='kitob');
+  document.body.classList.toggle('bk-wide',r==='kitob');if(r!=='kitob')document.body.classList.remove('bk-imm');
   closePop();
   app.classList.remove('view-enter');void app.offsetWidth;app.classList.add('view-enter');
   if(r==='read'){if(!h[1]){UI.s=0;return viewLibrary()}const s=clamp(Number(h[1])||S.last.s||1,1,114);const a=Number(h[2])||0;return viewRead(s,a)}
@@ -2193,6 +2193,44 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-book]');if
 
 /* ---------- book reader ---------- */
 function bkSpread(b){return b.kind==='qcf'&&innerWidth>=1120}
+/* one tap on the page hides every control (like a printed mushaf); another tap brings them back */
+function bkChrome(on){const bk=$('#bk');if(!bk)return;const imm=on===undefined?!bk.classList.contains('imm'):!on;bk.classList.toggle('imm',imm);document.body.classList.toggle('bk-imm',imm);
+  if(imm&&!LP.hinted){LP.hinted=1;toast('Yana bir bosing — tugmalar qaytadi. Oyatni bosib tursangiz, menyu chiqadi',3200)}}
+function bkTitle(){
+  const sn=surahName(surahOfPage(BK.page)),jz=juzOfPage(BK.page);
+  const t=$('#bkTS');if(t){t.textContent=sn;$('#bkTP').textContent=`Sahifa ${BK.page} · ${jz}-juz`}
+  const pg=BK.page;if(typeof bkFirstVerse==='function')bkFirstVerse(pg).then(f=>{if(f&&BK.page===pg&&$('#bkTS'))$('#bkTS').textContent=surahName(f.s)}).catch(()=>{});
+  const mk=$('#bkMark');if(mk)mk.classList.toggle('on',(S.books.marks[BK.id]||[]).includes(BK.page));
+}
+function bkNavSheet(){
+  const marks=S.books.marks[BK.id]||[];const cur=surahOfPage(BK.page);
+  openSheet('Oʻtish',`<div class="bkn">
+    <label class="field"><span class="lbl">Sahifa (1–604)</span><span class="bkn-pg"><input type="number" id="bnPage" min="1" max="604" value="${BK.page}" inputmode="numeric"><button class="btn primary" id="bnGo">Oʻtish</button></span></label>
+    <label class="field"><span class="lbl">Juz</span><select id="bnJuz">${JUZ_PAGE.map((p,i)=>`<option value="${i+1}" ${juzOfPage(BK.page)===i+1?'selected':''}>${i+1}-juz</option>`).join('')}</select></label>
+    ${marks.length?`<div class="field"><span class="lbl">Xatchoʻplar</span><div class="row">${marks.map(p=>`<button class="chip" data-p="${p}">${p}-sahifa · ${esc(surahName(surahOfPage(p)))}</button>`).join('')}</div></div>`:''}
+    <div class="field"><span class="lbl">Sura</span><div class="bkn-list">${CHAPTERS.map(c=>`<button class="bkn-s ${c.id===cur?'on':''}" data-p="${SURAH_PAGE[c.id-1]}"><span class="sn">${c.id}</span><span>${esc(c.name)}</span><span class="muted small">${SURAH_PAGE[c.id-1]}</span></button>`).join('')}</div></div></div>`,b=>{
+    const goP=p=>{closeSheet();bkGo(clamp(+p||1,1,604))};
+    $('#bnGo',b).onclick=()=>goP($('#bnPage',b).value);
+    $('#bnPage',b).onkeydown=e=>{if(e.key==='Enter')goP(e.target.value)};
+    $('#bnJuz',b).onchange=e=>goP(JUZ_PAGE[+e.target.value-1]);
+    b.addEventListener('click',e=>{const c=e.target.closest('[data-p]');if(c)goP(c.dataset.p)});
+    const on=$('.bkn-s.on',b);if(on)on.scrollIntoView({block:'center'});
+  });
+}
+function bkSetSheet(){
+  const b=BOOK_BY[BK.id];
+  openSheet('Kitob sozlamalari',`<div class="stack">
+    <label class="field"><span class="lbl">Nashr</span><select id="bsBook">${['ar','tr'].map(g=>`<optgroup label="${g==='ar'?'Arabcha mushaflar':'Tarjimalar'}">${BOOKS.filter(x=>x.g===g).map(x=>`<option value="${x.id}" ${x.id===b.id?'selected':''}>${esc(x.t)} — ${esc(x.sub)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <div class="row"><button class="chip ${nightOn()?'on':''}" id="bsNight"><svg class="chip-i"><use href="#ic-moon"/></svg>Tungi sahifa</button>
+    ${b.kind!=='qcf'?`<button class="chip" id="bsFm">A−</button><button class="chip" id="bsFp">A+</button>`:''}
+    ${b.kind==='tr'?`<button class="chip ${S.books.ar?'on':''}" id="bsAr">Arabcha matn</button>`:''}</div></div>`,x=>{
+    $('#bsBook',x).onchange=e=>{closeSheet();go(`kitob/${e.target.value}/${BK.page}`)};
+    $('#bsNight',x).onclick=e=>{S.settings.pgNight=nightOn()?'off':'on';save();applyNight();e.currentTarget.classList.toggle('on',nightOn())};
+    const fs=d=>{S.books.fs=clamp((S.books.fs||0)+d,-4,10);save();$('#bkStage').style.setProperty('--bkfs',S.books.fs)};
+    if($('#bsFm',x)){$('#bsFm',x).onclick=()=>fs(-1);$('#bsFp',x).onclick=()=>fs(1)}
+    if($('#bsAr',x))$('#bsAr',x).onclick=e=>{S.books.ar=!S.books.ar;save();e.currentTarget.classList.toggle('on',S.books.ar);$('#bkStage').classList.toggle('no-ar',!S.books.ar)};
+  });
+}
 function viewBook(id,page){
   const b=BOOK_BY[id]||BOOKS[0];id=b.id;
   page=clamp(page||S.books.pg[id]||1,1,604);
@@ -2201,27 +2239,17 @@ function viewBook(id,page){
   const rtl=b.g==='ar';
   app.innerHTML=`
   <div class="bk ${rtl?'rtl':'ltr'}" id="bk">
-    <div class="bk-bar">
-      <button class="btn sm" data-go="read">‹ Kutubxona</button>
-      <select id="bkBook" title="Nashrni almashtirish" aria-label="Nashrni almashtirish">${['ar','tr'].map(g=>`<optgroup label="${g==='ar'?'Arabcha mushaflar':'Tarjimalar'}">${BOOKS.filter(x=>x.g===g).map(x=>`<option value="${x.id}" ${x.id===id?'selected':''}>${esc(x.t)} — ${esc(x.sub)}</option>`).join('')}</optgroup>`).join('')}</select>
-      <select id="bkSura" title="Suraga oʻtish" aria-label="Suraga oʻtish">${CHAPTERS.map(c=>`<option value="${c.id}">${c.id}. ${esc(c.name)}</option>`).join('')}</select>
-      <select id="bkJuz" title="Juzga oʻtish" aria-label="Juzga oʻtish">${JUZ_PAGE.map((p,i)=>`<option value="${i+1}">${i+1}-juz</option>`).join('')}</select>
-      <span class="bk-pg"><input type="number" id="bkPage" min="1" max="604" value="${page}" aria-label="Sahifa raqami"><span class="muted">/ 604</span></span>
-      <span class="bk-tools">
-        ${b.kind!=='qcf'?`<button class="chip" id="bkFm" title="Matnni kichraytirish">A−</button><button class="chip" id="bkFp" title="Matnni kattalashtirish">A+</button>`:''}
-        ${b.kind==='tr'?`<button class="chip ${S.books.ar?'on':''}" id="bkAr" title="Arabcha matnni koʻrsatish">Arabcha</button>`:''}
-        ${b.kind==='qcf'?`<button class="chip ${S.books.hide?'on':''}" id="bkHide" title="Soʻzlarni yashirish — yoddan oʻqib, qiroat bilan ochib borasiz"><svg class="chip-i"><use href="#ic-eye"/></svg>Yashirish</button>`:''}
-        <button class="chip ${nightOn()?'on':''}" id="bkNight" title="Tungi sahifa — qora fon, oq harflar"><svg class="chip-i"><use href="#ic-moon"/></svg>Tungi</button>
-        <button class="chip ${S.books.follow!==false?'on':''}" id="bkFollow" title="Tilovat keyingi sahifaga oʻtganda kitob ham varaqlansin">Qoriga ergashish</button>
-        <button class="icon-btn" id="bkMark" title="Sahifaga xatchoʻp qoʻyish" aria-label="Sahifaga xatchoʻp qoʻyish"><svg><use href="#ic-bookmark"/></svg></button>
-      </span>
+    <div class="bk-top" id="bkTop">
+      <button class="bk-ib" data-go="read" aria-label="Kutubxonaga qaytish" title="Kutubxona"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="bk-title" id="bkTitle" role="button" tabindex="0" aria-label="Sura, juz yoki sahifaga oʻtish"><div class="bk-tt"><b id="bkTS"></b><span id="bkTP"></span></div><button class="bk-mk" id="bkMark" aria-label="Sahifaga xatchoʻp qoʻyish" title="Xatchoʻp"><svg><use href="#ic-bookmark"/></svg></button></div>
+      <button class="bk-ib" id="bkSet" aria-label="Kitob sozlamalari" title="Sozlamalar"><svg><use href="#ic-gear"/></svg></button>
     </div>
     <div class="bk-stage" id="bkStage"></div>
-    <div class="bk-nav">
-      <button class="btn" id="bkNext">${rtl?'‹ Keyingi sahifa':'‹ Oldingi sahifa'}</button>
-      <button class="btn primary" id="bkPlay"><svg><use href="#ic-play"/></svg>Sahifani tinglash</button>
-      <input type="range" id="bkSlide" min="1" max="604" value="${page}" aria-label="Sahifani tanlash" ${rtl?'dir="rtl"':''}>
-      <button class="btn" id="bkPrev">${rtl?'Oldingi sahifa ›':'Keyingi sahifa ›'}</button>
+    <div class="bk-bot" id="bkBot">
+      <button class="bk-rb bk-arrow" id="bkNext" aria-label="${rtl?'Keyingi sahifa':'Oldingi sahifa'}"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      ${b.kind==='qcf'?`<button class="bk-rb ${S.books.hide?'on':''}" id="bkHide" aria-label="Soʻzlarni yashirib, yoddan oʻqish" title="Yashirish — yoddan oʻqish"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path class="slash" d="M4 4l16 16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>`:''}
+      <button class="bk-rb bk-arrow" id="bkPrev" aria-label="${rtl?'Oldingi sahifa':'Keyingi sahifa'}"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="bk-play" id="bkPlay" aria-label="Sahifani tinglash" title="Sahifani tinglash"><svg><use href="#ic-play"/></svg></button>
     </div>
     <div class="bk-marks" id="bkMarks"></div>
     <div class="bk-menu" id="bkMenu" hidden role="menu"></div>
@@ -2238,18 +2266,11 @@ function viewBook(id,page){
   const step=d=>bkGo(BK.page+d*BK.n);
   /* in an Arabic book the next page is on the left */
   $('#bkNext').onclick=()=>step(rtl?1:-1);$('#bkPrev').onclick=()=>step(rtl?-1:1);
-  $('#bkBook').onchange=e=>go(`kitob/${e.target.value}/${BK.page}`);
-  $('#bkSura').onchange=e=>bkGo(SURAH_PAGE[+e.target.value-1]);
-  $('#bkJuz').onchange=e=>bkGo(JUZ_PAGE[+e.target.value-1]);
-  $('#bkPage').onchange=e=>bkGo(+e.target.value||1);
-  $('#bkSlide').oninput=e=>{$('#bkPage').value=e.target.value};$('#bkSlide').onchange=e=>bkGo(+e.target.value);
   if($('#bkHide')){$('#bkHide').onclick=e=>brToggleHide(e.currentTarget);brWire()}
-  $('#bkNight').onclick=()=>{S.settings.pgNight=nightOn()?'off':'on';save();applyNight();toast(nightOn()?'Tungi sahifa yoqildi':'Kunduzgi (krem) sahifa')};
-  $('#bkFollow').onclick=e=>{S.books.follow=S.books.follow===false;save();e.currentTarget.classList.toggle('on',S.books.follow)};
-  const fs=d=>{S.books.fs=clamp((S.books.fs||0)+d,-4,10);save();$('#bkStage').style.setProperty('--bkfs',S.books.fs)};
-  if($('#bkFm')){$('#bkFm').onclick=()=>fs(-1);$('#bkFp').onclick=()=>fs(1)}
-  if($('#bkAr'))$('#bkAr').onclick=e=>{S.books.ar=!S.books.ar;save();e.currentTarget.classList.toggle('on',S.books.ar);$('#bkStage').classList.toggle('no-ar',!S.books.ar)};
-  $('#bkMark').onclick=()=>{const m=S.books.marks[id]||(S.books.marks[id]=[]);const i=m.indexOf(BK.page);if(i>=0){m.splice(i,1);toast('Xatchoʻp olib tashlandi')}else{m.push(BK.page);m.sort((x,y)=>x-y);toast(`${BK.page}-sahifaga xatchoʻp qoʻyildi`)}save();bkMarks()};
+  $('#bkTitle').onclick=e=>{if(!e.target.closest('#bkMark'))bkNavSheet()};
+  $('#bkTitle').onkeydown=e=>{if(e.key==='Enter')bkNavSheet()};
+  $('#bkSet').onclick=()=>bkSetSheet();
+  $('#bkMark').onclick=e=>{e.stopPropagation();const m=S.books.marks[id]||(S.books.marks[id]=[]);const i=m.indexOf(BK.page);if(i>=0){m.splice(i,1);toast('Xatchoʻp olib tashlandi')}else{m.push(BK.page);m.sort((x,y)=>x-y);toast(`${BK.page}-sahifaga xatchoʻp qoʻyildi`)}save();bkMarks();bkTitle()};
   $('#bkMarks').onclick=e=>{const c=e.target.closest('[data-p]');if(c)bkGo(+c.dataset.p)};
   $('#bkPlay').onclick=async()=>{const f=await bkFirstVerse(BK.page);if(f)startReading(f.s,f.a)};
   $('#bkStage').style.setProperty('--bkfs',S.books.fs||0);$('#bkStage').classList.toggle('no-ar',b.kind==='tr'&&!S.books.ar);
@@ -2257,12 +2278,12 @@ function viewBook(id,page){
   const stg=$('#bkStage');
   stg.onclick=e=>{
     if(Date.now()-(LP.doneAt||0)<600)return;
-    const q=e.target.closest('.qw,.bk-v,.bk-t');if(!q||!q.dataset.vk){bkMenuClose();return}
+    const q=e.target.closest('.qw,.bk-v,.bk-t');if(!q||!q.dataset.vk){if(!$('#bkMenu').hidden){bkMenuClose();return}bkChrome();return}
     if(S.books.hide&&q.classList.contains('qw')&&!q.classList.contains('qe')&&$('#bkMenu').hidden){brPeek(q);return}
     const [s,a]=q.dataset.vk.split(':').map(Number);
     if((BK.pick||e.shiftKey)&&BK.sel&&BK.sel.s===s){const f=Math.min(BK.sel.from,a),t=Math.max(BK.sel.to,a);BK.sel={s,from:f,to:t};BK.pick=false;bkSelPaint();bkMiniOpen();return}
     if(!$('#bkMenu').hidden){bkMenuClose();return}
-    if(!LP.hinted){LP.hinted=1;toast('Oyatni bosib turing — menyu chiqadi. Barmoqni surib bir nechta oyatni tanlang',3800)}
+    bkChrome();
   };
   stg.addEventListener('contextmenu',e=>{if(e.target.closest('[data-vk]')){e.preventDefault();if(!LP.active&&Date.now()-(LP.doneAt||0)>600){lpBegin(e.target,e.clientX,e.clientY,true)}}});
   stg.addEventListener('touchstart',e=>{if(e.touches.length===1)lpBegin(e.target,e.touches[0].clientX,e.touches[0].clientY)},{passive:true});
@@ -2520,7 +2541,7 @@ async function bkRender(dir){
   const pages=spread?[BK.page,BK.page+1].filter(p=>p<=604):[BK.page];
   S.books.pg[b.id]=BK.page;S.books.last={id:b.id,page:BK.page};save();
   if(typeof khatmSeen==='function')khatmSeen(pages[pages.length-1]);
-  $('#bkPage').value=BK.page;$('#bkSlide').value=BK.page;$('#bkSura').value=surahOfPage(BK.page);$('#bkJuz').value=juzOfPage(BK.page);
+  bkTitle();
   bkMenuClose();bkMarks();
   st.classList.toggle('spread',spread);
   st.classList.remove('turn-f','turn-b','turn-in');void st.offsetWidth;if(BK.flipTurn){BK.flipTurn=0;st.classList.add('turn-in')}else if(dir)st.classList.add(dir>0?'turn-f':'turn-b');
