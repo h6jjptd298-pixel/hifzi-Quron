@@ -2248,7 +2248,7 @@ function viewBook(id,page){
     <div class="bk-top" id="bkTop">
       <button class="bk-ib" data-go="read" aria-label="Kutubxonaga qaytish" title="Kutubxona"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="bk-title" id="bkTitle" role="button" tabindex="0" aria-label="Sura, juz yoki sahifaga oʻtish"><div class="bk-tt"><b id="bkTS"></b><span id="bkTP"></span></div><button class="bk-mk" id="bkMark" aria-label="Sahifaga xatchoʻp qoʻyish" title="Xatchoʻp"><svg><use href="#ic-bookmark"/></svg></button></div>
-      <button class="bk-ib" id="bkSet" aria-label="Kitob sozlamalari" title="Sozlamalar"><svg><use href="#ic-gear"/></svg></button>
+      <button class="bk-ib" id="bkSet" aria-label="Kitob sozlamalari" title="Kitob sozlamalari"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></button>
     </div>
     <div class="bk-stage" id="bkStage"></div>
     <div class="bk-bot" id="bkBot">

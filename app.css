@@ -950,3 +950,6 @@ body.bk-wide .bk-stage{padding-bottom:110px}
 /* full-screen player: keep the top row below the iPhone status bar / notch (home-screen mode) */
 .fx-top{padding-top:calc(12px + env(safe-area-inset-top));padding-left:calc(16px + env(safe-area-inset-left));padding-right:calc(16px + env(safe-area-inset-right))}
 .top{padding-top:calc(12px + env(safe-area-inset-top))}
+/* book fixes: keep the page below the status bar when controls are hidden, centre it, calmer background */
+.bk.imm .bk-stage{padding-top:calc(10px + env(safe-area-inset-top));padding-bottom:calc(10px + env(safe-area-inset-bottom));min-height:100dvh;display:flex;flex-direction:column;justify-content:center;box-sizing:border-box}
+body.bk-wide #sky{opacity:.35}
