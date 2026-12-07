@@ -1249,7 +1249,9 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 /* ---------- router ---------- */
 function go(r){const h='#/'+r;if(location.hash===h)route();else location.hash=h}
-function route(){
+/* remember where the reader is, so reopening the home-screen app returns to the same book page */
+function saveResume(){try{localStorage.setItem('quron.resume',location.hash)}catch(e){}}
+function route(){saveResume();
   const h=location.hash.replace(/^#\/?/,'').split('/');
   const r=h[0]||'home';UI.route=r;
   $$('[data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===(r==='kitob'?'read':r)));
@@ -2433,17 +2435,23 @@ function brCount(){const n=$$('#bkStage .qw.rv.bad,#bkStage .qw.rv.miss,#bkStage
 function brStatus(t){const e=$('#brSt');if(e)e.textContent=t||''}
 function brStart(){
   const SR=brSR();
-  if(!SR){toast('Bu brauzerda nutqni aniqlash yoʻq. Chrome, Edge yoki iPhone’da Safari’dan foydalaning.',4200);return}
+  if(!SR){if(BR_IOS)brHelp('none');else toast('Bu brauzerda nutqni aniqlash yoʻq. Chrome yoki Edge’dan foydalaning.',4200);return}
   /* the qori's voice and the nature sounds would be heard by the microphone too: hush them while you recite */
   if(P.playing&&!P.userPaused)pauseForWord();
   try{if(AMB.ctx&&AMB.ctx.state==='running'){AMB.ctx.suspend();BR.ambWas=true}}catch(e){}
-  BR.on=true;BR.t0=Date.now();BR.heard=Date.now();$('#brMic')&&$('#brMic').classList.add('on');brRebuild();
+  BR.on=true;BR.audioOk=false;BR.t0=Date.now();BR.heard=Date.now();$('#brMic')&&$('#brMic').classList.add('on');brRebuild();
   if(!BR.toldFollow&&!S.books.hide){BR.toldFollow=1;toast('Oʻqiyvering — oʻqigan soʻzingiz sahifada belgilanib boradi',3200)}
   const go=()=>{if(!BR.on)return;
-    const r=new SR();r.lang='ar-SA';r.continuous=true;r.interimResults=true;r.maxAlternatives=1;BR.rec=r;
+    const r=new SR();r.lang='ar-SA';r.continuous=!BR_IOS;r.interimResults=true;r.maxAlternatives=1;BR.rec=r;
+    r.onaudiostart=r.onstart=()=>{BR.audioOk=true};
+    clearTimeout(BR.wd);BR.wd=setTimeout(()=>{if(BR.on&&BR.rec===r&&!BR.audioOk){brStatus('Mikrofon ishga tushmadi');brHelp('nostart')}},5000);
     BR.ses={ptr0:BR.ptr,marks:new Map(),anchor:null};
-    r.onresult=ev=>{BR.heard=Date.now();let t='';for(let i=0;i<ev.results.length;i++)t+=' '+ev.results[i][0].transcript;brApply(t.trim().split(/\s+/));brStatus('Tinglayapman…')};
-    r.onerror=ev=>{if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){toast('Mikrofonga ruxsat berilmadi',3000);brStop()}else if(ev.error==='network')brStatus('Internet kerak (nutqni aniqlash)')};
+    r.onresult=ev=>{BR.audioOk=true;BR.heard=Date.now();let t='';for(let i=0;i<ev.results.length;i++)t+=' '+ev.results[i][0].transcript;brApply(t.trim().split(/\s+/));brStatus('Tinglayapman…')};
+    r.onerror=ev=>{const e=ev.error;
+      if(e==='not-allowed'||e==='service-not-allowed'){brStop(true);brHelp(e)}
+      else if(e==='audio-capture'){brStop(true);brStatus('Mikrofon topilmadi');toast('Mikrofon topilmadi yoki boshqa ilova band qilgan',3500)}
+      else if(e==='network')brStatus('Internet kerak (nutqni aniqlash)')
+      else if(e==='language-not-supported'){brStop(true);brHelp('lang')}};
     /* the phone ends a listening round after every pause and plays its tone at each new start.
        Restart at once only while you are reciting; after a long silence rest the microphone instead of beeping again and again */
     r.onend=()=>{if(BR.rec!==r)return;brCommit();if(!BR.on)return;
@@ -2454,9 +2462,27 @@ function brStart(){
   };
   go();
 }
+const BR_IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+/* explain, in plain words, why listening could not start and how to fix it on this device */
+function brHelp(kind){
+  const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+  let t;
+  if(BR_IOS){
+    t=`<p>iPhone’da ovozni tanish Apple’ning <b>Diktovka</b> xizmati orqali ishlaydi.</p><ol class="br-help">
+      <li><b>Sozlamalar → Umumiy → Klaviatura</b> → <b>Diktovkani yoqish</b> ni yoqing.</li>
+      <li>Shu yerda <b>Diktovka tillari</b> ga <b>Arabcha</b> ni qoʻshing.</li>
+      <li><b>Sozlamalar → Safari → Mikrofon</b> → <b>Ruxsat berish</b> yoki <b>Soʻrash</b>.</li>
+      ${standalone?'<li>Shundan keyin ham ishlamasa, saytni <b>Safari’ning oʻzida</b> oching: home screen ilovasida Apple ba’zan mikrofonni bermaydi.</li>':''}</ol>`;
+  }else if(kind==='lang'){
+    t='<p>Bu brauzer arab tilidagi nutqni taniy olmaydi. Chrome brauzerida oching.</p>';
+  }else{
+    t='<p>Mikrofonga ruxsat berilmagan. Brauzer manzil satridagi 🔒 belgisini bosib, <b>Mikrofon → Ruxsat berish</b> ni tanlang, keyin sahifani yangilang. Telefonda Chrome tavsiya etiladi.</p>';
+  }
+  openSheet('Mikrofon ishlamayapti',`<div class="stack">${t}<button class="btn primary" id="brRetry">Qayta urinish</button></div>`,b=>{$('#brRetry',b).onclick=()=>{closeSheet();brStart()}});
+}
 function brStop(silent){
   if(!BR.on&&!BR.rec)return;
-  BR.on=false;const r=BR.rec;BR.rec=null;try{r&&r.abort()}catch(e){try{r&&r.stop()}catch(e2){}}
+  BR.on=false;clearTimeout(BR.wd);const r=BR.rec;BR.rec=null;try{r&&r.abort()}catch(e){try{r&&r.stop()}catch(e2){}}
   brCommit();if(!silent)brStatus('');
   try{if(BR.ambWas&&AMB.ctx){AMB.ctx.resume();BR.ambWas=false}}catch(e){}
   const m=$('#brMic');m&&m.classList.remove('on');brCursor();brNow();
@@ -2533,7 +2559,7 @@ function bkFlipWire(st,rtl,step){
 function bkGo(p){
   p=clamp(Math.round(p)||1,1,604);const d=p>BK.page?1:p<BK.page?-1:0;
   if(d===0&&$('#bkStage')&&$('#bkStage').children.length)return;
-  BK.page=p;history.replaceState(null,'',`#/kitob/${BK.id}/${p}`);bkRender(d);
+  BK.page=p;history.replaceState(null,'',`#/kitob/${BK.id}/${p}`);saveResume();bkRender(d);
 }
 function bkMarks(){
   const m=S.books.marks[BK.id]||[];const el=$('#bkMarks');if(!el)return;
@@ -3506,6 +3532,7 @@ function raNotice(rid){
   $('#themeQuick').onclick=()=>{const order=['auto','tong','kun','kech','tun'];S.settings.theme=order[(order.indexOf(S.settings.theme)+1)%order.length];save();applyTheme();toast('Mavzu: '+THEME_LABEL[S.settings.theme])};
 
   await Promise.race([Promise.all([initChapters(),initReciters()]),sleep(4000)]);
+  if(!location.hash||location.hash==='#'||location.hash==='#/'){try{const r=localStorage.getItem('quron.resume');if(r&&r.startsWith('#/kitob/'))history.replaceState(null,'',r)}catch(e){}}
   route();acctBadge();if(Acct.sess&&!ACCT_OFF)acctSync(!!Acct.first),Acct.first=false;
   setTimeout(()=>$('#splash').classList.add('done'),400);
   if(!SYNC_RECITERS.length)initReciters();
