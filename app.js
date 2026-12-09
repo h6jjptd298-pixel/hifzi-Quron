@@ -2591,13 +2591,33 @@ async function bkRender(dir){
   bkTitle();
   bkMenuClose();bkMarks();
   st.classList.toggle('spread',spread);
-  st.classList.remove('turn-f','turn-b','turn-in');void st.offsetWidth;if(BK.flipTurn){BK.flipTurn=0;st.classList.add('turn-in')}else if(dir)st.classList.add(dir>0?'turn-f':'turn-b');
+  const flipped=BK.flipTurn;BK.flipTurn=0;
+  st.classList.remove('turn-f','turn-b','turn-in');
   if(b.kind==='qcf'){
-    st.innerHTML=pages.map(p=>`<section class="mpage bk-page" data-page="${p}" data-ed="${b.ed}"><div class="mp-top"><span class="mp-sura"></span><span class="mp-juz"></span></div><div class="mp-lines" dir="rtl" lang="ar"><div class="mp-load">${p}-sahifa yuklanmoqda…</div></div><div class="mp-num">${arNum(p)}</div></section>`).join('');
+    const html=pages.map(p=>`<section class="mpage bk-page" data-page="${p}" data-ed="${b.ed}"><div class="mp-top"><span class="mp-sura"></span><span class="mp-juz"></span></div><div class="mp-lines" dir="rtl" lang="ar"><div class="mp-load">${p}-sahifa yuklanmoqda…</div></div><div class="mp-num">${arNum(p)}</div></section>`).join('');
     st.classList.toggle('hide-words',!!S.books.hide);
-    Promise.all($$('.mpage',st).map(s=>mpRenderPage(s).then(()=>{bkApplyHl();bkSelPaint()}))).then(()=>brRebuild());
+    const old=[...st.querySelectorAll(':scope>.mpage')];
+    const done=()=>{bkApplyHl();bkSelPaint();brRebuild()};
+    if(!old.length){st.innerHTML=html;Promise.all($$('.mpage',st).map(s=>mpRenderPage(s))).then(done);}
+    else{
+      /* build the new page out of sight, show it only once its text is laid out, then slide it in */
+      const tok=BK.rtok=(BK.rtok||0)+1;
+      st.querySelectorAll(':scope>.bk-layer').forEach(x=>x.remove());
+      const layer=document.createElement('div');layer.className=st.className+' bk-layer';layer.removeAttribute('id');layer.innerHTML=html;st.appendChild(layer);
+      const secs=[...layer.querySelectorAll('.mpage')];
+      const ready=Promise.race([Promise.all(secs.map(s=>mpRenderPage(s))),new Promise(r=>setTimeout(r,4000))]);
+      ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))).then(()=>{
+        if(BK.rtok!==tok||!layer.isConnected)return;
+        const rtl=b.g==='ar',fromLeft=(dir>0)===rtl,cls=flipped||!dir?'pg-in':(fromLeft?'pg-in-l':'pg-in-r');
+        st.querySelectorAll(':scope>.mpage').forEach(x=>x.remove());
+        secs.forEach(x=>{x.classList.add(cls);st.insertBefore(x,layer)});layer.remove();
+        setTimeout(()=>secs.forEach(x=>x.classList.remove(cls)),420);
+        done();
+      });
+    }
     for(const p of [BK.page+BK.n,BK.page+BK.n+1,BK.page-1]){if(p>=1&&p<=604){mpLoadPage(p,b.ed).catch(()=>{});mpLoadFont(p,b.ed).catch(()=>{})}}
   }else{
+    void st.offsetWidth;if(flipped)st.classList.add('turn-in');else if(dir)st.classList.add(dir>0?'turn-f':'turn-b');
     const p=BK.page;st.innerHTML=`<section class="bk-page bk-text ${b.kind}" data-page="${p}"><div class="mp-top"><span>${surahName(surahOfPage(p))}</span><span>${juzOfPage(p)}-juz</span></div><div class="bk-body">${loaderHTML(p+'-sahifa yuklanmoqda…')}</div><div class="mp-num">${p}</div></section>`;
     try{const [vs]=await Promise.all([bkLoadText(p,b),b.font?bkFont(b):null]);if(BK.page!==p||BK.id!==b.id)return;
       $('.bk-body',st).innerHTML=bkTextHTML(vs,b);bkApplyHl();bkSelPaint();bkLoadText(p+1,b).catch(()=>{})}

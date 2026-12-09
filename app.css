@@ -1009,3 +1009,13 @@ body.bk-wide .bk .bk-stage{padding-bottom:104px}
 body.bk-wide #sky{opacity:0!important}
 body.bk-wide{background:radial-gradient(120% 70% at 50% 35%,#16244a 0%,#0d1733 55%,#0a1229 100%) fixed}
 .bk .mp-banner .sb-name{padding-bottom:.08em}
+/* page change: the next page is prepared out of sight, then glides in */
+.bk-stage{position:relative}
+.bk-stage>.bk-layer{position:absolute;inset:0;visibility:hidden;pointer-events:none;z-index:-1;min-height:0!important}
+.bk-page.pg-in-l{animation:pgInL .36s cubic-bezier(.22,.8,.24,1) both}
+.bk-page.pg-in-r{animation:pgInR .36s cubic-bezier(.22,.8,.24,1) both}
+.bk-page.pg-in{animation:pgIn .24s ease-out both}
+@keyframes pgInL{from{opacity:0;transform:translateX(-42px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes pgInR{from{opacity:0;transform:translateX(42px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes pgIn{from{opacity:.4}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.bk-page.pg-in-l,.bk-page.pg-in-r{animation:pgIn .2s ease-out both}}
