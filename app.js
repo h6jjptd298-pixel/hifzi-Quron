@@ -2215,6 +2215,7 @@ function bkTitle(){
   const t=$('#bkTS');if(t){t.textContent=sn;$('#bkTP').textContent=`Sahifa ${BK.page} · ${jz}-juz`}
   const pg=BK.page;if(typeof bkFirstVerse==='function')bkFirstVerse(pg).then(f=>{if(f&&BK.page===pg&&$('#bkTS'))$('#bkTS').textContent=surahName(f.s)}).catch(()=>{});
   const mk=$('#bkMark');if(mk)mk.classList.toggle('on',(S.books.marks[BK.id]||[]).includes(BK.page));
+  const pgl=$('#bkPg');if(pgl)pgl.textContent=BK.page;
 }
 function bkNavSheet(){
   const marks=S.books.marks[BK.id]||[];const cur=surahOfPage(BK.page);
@@ -2259,12 +2260,14 @@ function viewBook(id,page){
       <button class="bk-ib" id="bkSet" aria-label="Kitob sozlamalari" title="Kitob sozlamalari"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></button>
     </div>
     <div class="bk-stage" id="bkStage"></div>
-    <div class="bk-bot" id="bkBot">
-      <button class="bk-rb bk-arrow" id="bkNext" aria-label="${rtl?'Keyingi sahifa':'Oldingi sahifa'}"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      ${b.kind==='qcf'?`<button class="bk-rb ${S.books.hide?'on':''}" id="bkHide" aria-label="Soʻzlarni yashirib, yoddan oʻqish" title="Yashirish — yoddan oʻqish"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path class="slash" d="M4 4l16 16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>`:''}
-      <button class="bk-rb bk-arrow" id="bkPrev" aria-label="${rtl?'Oldingi sahifa':'Keyingi sahifa'}"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <div class="bk-bot" id="bkBot"><div class="bk-dock">
+      <div class="bk-prog" aria-hidden="true"><i id="bkProg"></i></div>
+      ${b.kind==='qcf'?`<button class="bk-db ${S.books.hide?'on':''}" id="bkHide" aria-label="Soʻzlarni yashirib, yoddan oʻqish" title="Yashirish — yoddan oʻqish"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path class="slash" d="M4 4l16 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>`:'<span class="bk-db ph"></span>'}
+      <button class="bk-db" id="bkNext" aria-label="${rtl?'Keyingi sahifa':'Oldingi sahifa'}"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="bk-play" id="bkPlay" aria-label="Sahifani tinglash" title="Sahifani tinglash"><svg><use href="#ic-play"/></svg></button>
-    </div>
+      <button class="bk-db" id="bkPrev" aria-label="${rtl?'Oldingi sahifa':'Keyingi sahifa'}"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <span class="bk-pg" id="bkPg"></span>
+    </div></div>
     <div class="bk-marks" id="bkMarks"></div>
     <div class="bk-menu" id="bkMenu" hidden role="menu"></div>
     ${b.kind==='qcf'?`<div class="bk-rec ${S.books.hide?'hiding':''}" id="bkRec">
@@ -2286,7 +2289,13 @@ function viewBook(id,page){
   $('#bkSet').onclick=()=>bkSetSheet();
   $('#bkMark').onclick=e=>{e.stopPropagation();const m=S.books.marks[id]||(S.books.marks[id]=[]);const i=m.indexOf(BK.page);if(i>=0){m.splice(i,1);toast('Xatchoʻp olib tashlandi')}else{m.push(BK.page);m.sort((x,y)=>x-y);toast(`${BK.page}-sahifaga xatchoʻp qoʻyildi`)}save();bkMarks();bkTitle()};
   $('#bkMarks').onclick=e=>{const c=e.target.closest('[data-p]');if(c)bkGo(+c.dataset.p)};
-  $('#bkPlay').onclick=async()=>{const f=await bkFirstVerse(BK.page);if(f)startReading(f.s,f.a)};
+  $('#bkPlay').onclick=async()=>{if(P.cfg&&(P.playing||P.userPaused||P.step)&&BK.playing){togglePause();return}const f=await bkFirstVerse(BK.page);if(f){BK.playing=true;startReading(f.s,f.a)}};
+  /* keep the dock's play button and progress line in step with the player */
+  clearInterval(BK.dockT);BK.dockT=setInterval(()=>{const pb=$('#bkPlay');if(!pb){clearInterval(BK.dockT);return}
+    const on=!!(P.cfg&&P.playing);pb.classList.toggle('on',on);const u=pb.querySelector('use');const want=on?'#ic-pause':'#ic-play';if(u&&u.getAttribute('href')!==want)u.setAttribute('href',want);
+    pb.setAttribute('aria-label',on?'Toʻxtatish':'Sahifani tinglash');
+    const pr=$('#bkProg');if(pr)pr.style.width=(P.cfg&&P.total?Math.min(100,P.done/P.total*100):0)+'%';
+    if(!P.cfg)BK.playing=false},400);
   $('#bkStage').style.setProperty('--bkfs',S.books.fs||0);$('#bkStage').classList.toggle('no-ar',b.kind==='tr'&&!S.books.ar);
   /* press and hold an ayah → compact menu; keep holding and slide the finger → several ayahs */
   const stg=$('#bkStage');
