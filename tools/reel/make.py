@@ -12,6 +12,7 @@ spec.json:
   "phrases": [ {"ar": "...", "uz": "...", "tags": ["storm"]}, ... ],
   "times": [8.6, 13.9, 19.3]      # optional: phrase boundaries in the audio (seconds); auto-detected from pauses if omitted
   "clips": ["identifier", ...]     # optional: one clip id per phrase from clips.json; picked by tags if omitted
+  "scenes": ["lutf", ...]          # optional: one 3D scene per phrase from scene3d/scenes.js (used instead of clips)
 }
 Footage: public-domain NPS videos on archive.org listed in clips.json (no people).
 Writes OUT_DIR/<slug>.mp4 and OUT_DIR/<slug>_frames.jpg (one frame per phrase, for checking).
@@ -158,17 +159,30 @@ def main():
     # video-time windows of each phrase
     edges = [0.0] + [LEAD + b for b in bounds] + [total]
 
-    clips = pick_clips(spec, lib, used)
-    srcs = []
-    for c in clips:
-        url = 'https://archive.org/download/' + c['id'] + '/' + urllib.parse.quote(c['file'])
-        srcs.append(fetch(url, os.path.join(cache, c['id'] + '.mp4')))
+    n = len(spec['phrases'])
+    segs = [edges[i + 1] - edges[i] + (XF / 2 if i < n - 1 else 0) + (XF / 2 if i > 0 else 0) for i in range(n)]
+    scenes = spec.get('scenes')
+    if scenes:  # procedural 3D scenes, rendered to exactly each phrase's length
+        clips, srcs = [], []
+        for i, name in enumerate(scenes):
+            f = os.path.join(cache, f's{i}_{name}.mp4')
+            sh(['node', os.path.join(HERE, 'scene3d', 'render3d.js'), name, f'{segs[i] + 0.1:.2f}', f, str(spec.get('seed', 1) + i)])
+            clips.append({'id': '3d:' + name, 'title': '3D ' + name}); srcs.append(f)
+    else:
+        clips = pick_clips(spec, lib, used)
+        srcs = []
+        for c in clips:
+            url = 'https://archive.org/download/' + c['id'] + '/' + urllib.parse.quote(c['file'])
+            srcs.append(fetch(url, os.path.join(cache, c['id'] + '.mp4')))
     render_overlays(spec, out)
 
-    n = len(spec['phrases'])
     inputs, filt = [], []
     for i in range(n):
-        seg = edges[i + 1] - edges[i] + (XF / 2 if i < n - 1 else 0) + (XF / 2 if i > 0 else 0)
+        seg = segs[i]
+        if scenes:
+            inputs += ['-i', srcs[i]]
+            filt.append(f"[{i}:v]fps=30,trim=duration={seg:.2f},setpts=PTS-STARTPTS,format=yuv420p[v{i}]")
+            continue
         c = clips[i]
         lo, hi = c['len'] * 0.15, max(c['len'] * 0.15, c['len'] * 0.85 - seg)
         start = random.uniform(lo, hi) if hi > lo else lo
@@ -216,7 +230,8 @@ def main():
     for i, t in enumerate(tiles):
         sheet.paste(t, (300 * i, 0))
     sheet.save(os.path.join(out, spec['slug'] + '_frames.jpg'))
-    json.dump((used + [c['id'] for c in clips])[-200:], open(used_path, 'w'))
+    if not scenes:
+        json.dump((used + [c['id'] for c in clips])[-200:], open(used_path, 'w'))
     print('clips:', [c['title'] for c in clips])
     print('OK', mp4, round(total, 1), 's')
 

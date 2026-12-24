@@ -1,0 +1,26 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
+</head><body><script type="module">
+import * as THREE from 'three';
+import { SCENES } from './scenes.js';
+const q = new URLSearchParams(location.search);
+const W = innerWidth, H = innerHeight, dur = parseFloat(q.get('dur') || '8');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H);
+renderer.setPixelRatio(1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, W / H, 0.1, 4000);
+const make = SCENES[q.get('scene')];
+if (!make) throw new Error('unknown scene ' + q.get('scene'));
+const update = make({ THREE, scene, camera, renderer, seed: parseInt(q.get('seed') || '1'), dur });
+window.frame = t => {
+  update(t);
+  renderer.render(scene, camera);
+  return renderer.domElement.toDataURL('image/jpeg', 0.93).split(',')[1];
+};
+window.ready = true;
+</script></body></html>
