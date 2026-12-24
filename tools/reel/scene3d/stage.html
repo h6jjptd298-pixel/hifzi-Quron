@@ -6,20 +6,98 @@ import * as THREE from 'three';
 import { SCENES } from './scenes.js';
 const q = new URLSearchParams(location.search);
 const W = innerWidth, H = innerHeight, dur = parseFloat(q.get('dur') || '8');
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
 renderer.setSize(W, H);
 renderer.setPixelRatio(1);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(50, W / H, 0.1, 4000);
+const camera = new THREE.PerspectiveCamera(50, W / H, 0.1, 6000);
+
+// Scenes render linear HDR into rt; the post pass adds bloom, filmic tone mapping, grading, vignette and grain.
+const post = { exposure: 1.0, bloom: 0.55, threshold: 1.0, sat: 1.06, contrast: 1.06, grain: 0.035, vignette: 0.55,
+  shadowTint: [0.97, 1.0, 1.05], highTint: [1.04, 1.0, 0.95], aberration: 0.0012 };
 const make = SCENES[q.get('scene')];
 if (!make) throw new Error('unknown scene ' + q.get('scene'));
-const update = make({ THREE, scene, camera, renderer, seed: parseInt(q.get('seed') || '1'), dur });
+const update = make({ THREE, scene, camera, renderer, seed: parseInt(q.get('seed') || '1'), dur, post });
+
+const opt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
+const rt = new THREE.WebGLRenderTarget(W, H, { ...opt, samples: 0 });
+const b1 = [new THREE.WebGLRenderTarget(W >> 2, H >> 2, opt), new THREE.WebGLRenderTarget(W >> 2, H >> 2, opt)];
+const b2 = [new THREE.WebGLRenderTarget(W >> 4, H >> 4, opt), new THREE.WebGLRenderTarget(W >> 4, H >> 4, opt)];
+const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+const quadScene = new THREE.Scene(); quadScene.add(quad);
+const VS = 'varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const bright = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, thr: { value: 1 }, px: { value: new THREE.Vector2() } }, vertexShader: VS,
+  fragmentShader: `uniform sampler2D t; uniform float thr; uniform vec2 px; varying vec2 vU;
+    void main(){ vec3 c = vec3(0.0);
+      for (int i=-1;i<=1;i++) for (int j=-1;j<=1;j++) c += texture2D(t, vU + vec2(float(i),float(j))*px).rgb;
+      c /= 9.0; float l = max(c.r, max(c.g, c.b)); c *= smoothstep(thr*0.6, thr*1.6, l);
+      gl_FragColor = vec4(min(c, vec3(40.0)), 1.0); }` });
+const blur = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, dir: { value: new THREE.Vector2() } }, vertexShader: VS,
+  fragmentShader: `uniform sampler2D t; uniform vec2 dir; varying vec2 vU;
+    void main(){ vec3 c = texture2D(t, vU).rgb * 0.227;
+      c += (texture2D(t, vU + dir*1.385).rgb + texture2D(t, vU - dir*1.385).rgb) * 0.316;
+      c += (texture2D(t, vU + dir*3.231).rgb + texture2D(t, vU - dir*3.231).rgb) * 0.070;
+      gl_FragColor = vec4(c, 1.0); }` });
+const comp = new THREE.ShaderMaterial({ uniforms: { tS: { value: rt.texture }, tB1: { value: b1[0].texture }, tB2: { value: b2[0].texture },
+  exposure: { value: 1 }, bloom: { value: 0.5 }, sat: { value: 1 }, contrast: { value: 1 }, grain: { value: 0 }, vig: { value: 0 }, ab: { value: 0 },
+  sT: { value: new THREE.Vector3() }, hT: { value: new THREE.Vector3() }, time: { value: 0 }, res: { value: new THREE.Vector2(W, H) } }, vertexShader: VS,
+  fragmentShader: `uniform sampler2D tS, tB1, tB2; uniform float exposure, bloom, sat, contrast, grain, vig, ab, time; uniform vec3 sT, hT; uniform vec2 res; varying vec2 vU;
+    vec3 aces(vec3 x){ x *= 0.6; return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
+    float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx)*0.1031); p3 += dot(p3, p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+    float lu(vec2 uv){ return dot(aces(texture2D(tS, uv).rgb*exposure), vec3(0.299, 0.587, 0.114)); }
+    // FXAA (console variant) on the tone-mapped luma, in place of costly MSAA
+    vec3 fxaa(vec2 uv){
+      vec2 px = 1.0/res;
+      float lM = lu(uv), lNW = lu(uv + vec2(-px.x, px.y)), lNE = lu(uv + px), lSW = lu(uv - px), lSE = lu(uv + vec2(px.x, -px.y));
+      float mn = min(lM, min(min(lNW, lNE), min(lSW, lSE))), mx = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+      vec3 cM = texture2D(tS, uv).rgb;
+      if (mx - mn < max(0.03, mx*0.1)) return cM;
+      vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+      float rcp = 1.0/(min(abs(dir.x), abs(dir.y)) + max((lNW + lNE + lSW + lSE)*0.03125, 0.0078));
+      dir = clamp(dir*rcp, -8.0, 8.0)*px;
+      vec3 a = 0.5*(texture2D(tS, uv + dir*(1.0/3.0 - 0.5)).rgb + texture2D(tS, uv + dir*(2.0/3.0 - 0.5)).rgb);
+      vec3 b = a*0.5 + 0.25*(texture2D(tS, uv - dir*0.5).rgb + texture2D(tS, uv + dir*0.5).rgb);
+      float lb = dot(aces(b*exposure), vec3(0.299, 0.587, 0.114));
+      return (lb < mn || lb > mx) ? a : b;
+    }
+    void main(){
+      vec2 d = vU - 0.5; float r2 = dot(d, d);
+      vec3 c = fxaa(vU);
+      c = c*exposure + (texture2D(tB1, vU).rgb*0.55 + texture2D(tB2, vU).rgb*0.45) * bloom;
+      c = aces(c);
+      c = pow(c, vec3(1.0/2.2));
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(l), c, sat);
+      c = (c - 0.5)*contrast + 0.5;
+      c *= mix(sT, hT, smoothstep(0.15, 0.85, l));
+      c *= 1.0 - vig * smoothstep(0.18, 0.75, r2*1.6);
+      float g = h12(vU*res + fract(time*7.31)*917.0) - 0.5;
+      c += g * grain * (1.0 - l*0.6);
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0); }` });
+function pass(mat, target) { quad.material = mat; renderer.setRenderTarget(target); renderer.render(quadScene, quadCam); }
+
 window.frame = t => {
   update(t);
-  renderer.render(scene, camera);
+  renderer.setRenderTarget(rt); renderer.render(scene, camera);
+  bright.uniforms.t.value = rt.texture; bright.uniforms.thr.value = post.threshold; bright.uniforms.px.value.set(1.5 / W, 1.5 / H);
+  pass(bright, b1[0]);
+  for (const [a, b] of [b1]) {
+    blur.uniforms.t.value = a.texture; blur.uniforms.dir.value.set(1 / a.width, 0); pass(blur, b);
+    blur.uniforms.t.value = b.texture; blur.uniforms.dir.value.set(0, 1 / a.height); pass(blur, a);
+  }
+  blur.uniforms.t.value = b1[0].texture; blur.uniforms.dir.value.set(2 / b1[0].width, 0); pass(blur, b2[1]);
+  blur.uniforms.t.value = b2[1].texture; blur.uniforms.dir.value.set(0, 1 / b2[0].height); pass(blur, b2[0]);
+  blur.uniforms.t.value = b2[0].texture; blur.uniforms.dir.value.set(1 / b2[0].width, 0); pass(blur, b2[1]);
+  blur.uniforms.t.value = b2[1].texture; blur.uniforms.dir.value.set(0, 1 / b2[0].height); pass(blur, b2[0]);
+  const u = comp.uniforms;
+  u.exposure.value = post.exposure; u.bloom.value = post.bloom; u.sat.value = post.sat; u.contrast.value = post.contrast;
+  u.grain.value = post.grain; u.vig.value = post.vignette; u.ab.value = post.aberration; u.time.value = t;
+  u.sT.value.fromArray(post.shadowTint); u.hT.value.fromArray(post.highTint);
+  pass(comp, null);
   return renderer.domElement.toDataURL('image/jpeg', 0.93).split(',')[1];
 };
 window.ready = true;

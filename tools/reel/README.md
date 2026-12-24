@@ -12,10 +12,21 @@ Every day at 20:00 Tashkent time (15:00 UTC) one short reel is posted.
    Uzbek part + 1–2 mood tags from `clips.json` (storm, light, hope, sunrise, sunset, end, clouds, mercy, water, life,
    fog, unseen, nur, snow, peace, majesty, creation, fire, warning, night, signs, flowers, calm, mountains, sea, dawn, rain, sky).
    The picture must follow the meaning (e.g. hardship → storm, mercy → clouds/light, akhirah → sunset, Jahannam → fire).
+   Visuals are realistic procedural 3D scenes (owner's choice, from 2026-12-24): set `"scenes": "auto"` in spec.json
+   and make.py picks one scene per phrase from its tags (see `SCENE_TAGS` in `scene3d/scenes.js`):
+   lutf (golden dawn meadow, light beams: mercy/light/hope/nur/peace), rizq (rain, wheat grows and ripens: rain/life),
+   qudrat (mountains above a sea of clouds at sunrise: majesty/sky/signs/clouds), dengiz (calm sea at dawn: sea/water/calm),
+   tun (dunes under the Milky Way: night/unseen/signs), boron (storm sea, rain, lightning: storm/warning),
+   olov (lava field, embers: fire/warning), oqshom (desert sunset: sunset/end), qor (snowy pine forest: snow/peace),
+   gullar (wildflower meadow: flowers/life/hope). Put the most important mood first in each phrase's tags, or pass an
+   explicit list (`"scenes": ["lutf", "rizq", "qudrat"]`) when auto picks something that does not fit.
+   Use the NPS clips (`clips.json`, by tags) only if 3D rendering fails and cannot be fixed.
 4. Audio: `https://everyayah.com/data/<folder>/SSSAAA.mp3` for each ayah in the range.
    Length follows the passage (aim 15–60 s; skip a passage if it would be over 75 s).
-5. Write spec.json (see the top of `make.py`) and run `python3 -I make.py spec.json OUT`.
-   Check `OUT/<slug>_frames.jpg`: text readable, phrase matches picture, no people visible. Fix and rerun if needed;
+5. Write spec.json (see the top of `make.py`) and run `python3 -I make.py spec.json OUT`. 3D rendering takes about
+   0.3–0.9 s per frame (several minutes per reel), so start it in the background
+   (`nohup python3 -I make.py spec.json OUT > OUT.log 2>&1 &`) and poll the log until it prints `OK`.
+   Check `OUT/<slug>_frames.jpg`: text readable, phrase matches picture, no people visible, no broken/black frames. Fix and rerun if needed;
    if the printed phrase boundaries look wrong, pass `times` from the printed pauses.
 6. Host the mp4 temporarily: commit it to `reels/<slug>.mp4` in this repo, push, wait until
    `https://h6jjptd298-pixel.github.io/hifzi-Quron/reels/<slug>.mp4` returns 200.

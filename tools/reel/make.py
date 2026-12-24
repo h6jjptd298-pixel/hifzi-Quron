@@ -12,12 +12,13 @@ spec.json:
   "phrases": [ {"ar": "...", "uz": "...", "tags": ["storm"]}, ... ],
   "times": [8.6, 13.9, 19.3]      # optional: phrase boundaries in the audio (seconds); auto-detected from pauses if omitted
   "clips": ["identifier", ...]     # optional: one clip id per phrase from clips.json; picked by tags if omitted
-  "scenes": ["lutf", ...]          # optional: one 3D scene per phrase from scene3d/scenes.js (used instead of clips)
+  "scenes": "auto"                 # 3D scenes (default for daily reels): "auto" picks one per phrase from its tags via SCENE_TAGS
+                                   # in scene3d/scenes.js, or give a list of names, e.g. ["lutf", "rizq", "qudrat"]; replaces clips
 }
 Footage: public-domain NPS videos on archive.org listed in clips.json (no people).
 Writes OUT_DIR/<slug>.mp4 and OUT_DIR/<slug>_frames.jpg (one frame per phrase, for checking).
 """
-import json, os, random, subprocess, sys, urllib.parse, urllib.request
+import json, os, random, re, subprocess, sys, urllib.parse, urllib.request, zlib
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -133,6 +134,26 @@ def pick_clips(spec, lib, used):
     return picks
 
 
+def scene_tags():
+    """scene name -> mood tags, read from SCENE_TAGS at the bottom of scene3d/scenes.js"""
+    src = open(os.path.join(HERE, 'scene3d', 'scenes.js')).read()
+    block = src[src.index('export const SCENE_TAGS'):]
+    return {m.group(1): re.findall(r"'([a-z]+)'", m.group(2)) for m in re.finditer(r"^\s*([a-z]+):\s*\[([^\]]*)\]", block, re.M)}
+
+
+def auto_scenes(phrases):
+    """pick one 3D scene per phrase: best match for its tags (first tag weighs most), no scene twice in a row"""
+    tags = scene_tags()
+    out = []
+    for p in phrases:
+        pt = p.get('tags') or []
+        score = {n: sum((len(pt) - i) * 2 for i, t in enumerate(pt) if t in ts) - (1 if n in out else 0) - (9 if out and out[-1] == n else 0)
+                 for n, ts in tags.items()}
+        best = max(score, key=lambda n: (score[n], -list(tags).index(n)))
+        out.append(best if score[best] > 0 else 'lutf')
+    return out
+
+
 def main():
     spec = json.load(open(sys.argv[1]))
     out = os.path.abspath(sys.argv[2])
@@ -162,11 +183,14 @@ def main():
     n = len(spec['phrases'])
     segs = [edges[i + 1] - edges[i] + (XF / 2 if i < n - 1 else 0) + (XF / 2 if i > 0 else 0) for i in range(n)]
     scenes = spec.get('scenes')
-    if scenes:  # procedural 3D scenes, rendered to exactly each phrase's length
+    if scenes == 'auto':
+        scenes = auto_scenes(spec['phrases'])
+    if scenes:
+        print('3D scenes:', scenes)  # procedural 3D scenes, rendered to exactly each phrase's length
         clips, srcs = [], []
         for i, name in enumerate(scenes):
             f = os.path.join(cache, f's{i}_{name}.mp4')
-            sh(['node', os.path.join(HERE, 'scene3d', 'render3d.js'), name, f'{segs[i] + 0.1:.2f}', f, str(spec.get('seed', 1) + i)])
+            sh(['node', os.path.join(HERE, 'scene3d', 'render3d.js'), name, f'{segs[i] + 0.1:.2f}', f, str(spec.get('seed', zlib.crc32(spec['slug'].encode()) % 997) + i)])
             clips.append({'id': '3d:' + name, 'title': '3D ' + name}); srcs.append(f)
     else:
         clips = pick_clips(spec, lib, used)
